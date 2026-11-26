@@ -194,6 +194,84 @@ describe('generateQuizQuestions', () => {
       new Set<QuizKind>(['hanzi-to-meaning', 'meaning-to-hanzi', 'pinyin-to-hanzi']),
     );
   });
+
+  it('excludes homophone distractors sharing normalized pinyin in pinyin-to-hanzi questions', () => {
+    const entries: VocabEntry[] = [
+      {
+        id: 'ta-he',
+        hanzi: '他',
+        pinyin: 'tā',
+        pinyinPlain: 'ta',
+        tones: [1],
+        meaningEn: ['he'],
+        meaningVi: 'anh ấy',
+        hsk: 1,
+      },
+      {
+        id: 'ta-she',
+        hanzi: '她',
+        pinyin: 'tā',
+        pinyinPlain: 'ta',
+        tones: [1],
+        meaningEn: ['she'],
+        meaningVi: 'cô ấy',
+        hsk: 1,
+      },
+      {
+        id: 'ta-it',
+        hanzi: '它',
+        pinyin: 'Tā',
+        pinyinPlain: 'ta',
+        tones: [1],
+        meaningEn: ['it'],
+        meaningVi: 'nó',
+        hsk: 1,
+      },
+      {
+        id: 'wo',
+        hanzi: '我',
+        pinyin: 'wǒ',
+        pinyinPlain: 'wo',
+        tones: [3],
+        meaningEn: ['I', 'me'],
+        meaningVi: 'tôi',
+        hsk: 1,
+      },
+      {
+        id: 'ni',
+        hanzi: '你',
+        pinyin: 'nǐ',
+        pinyinPlain: 'ni',
+        tones: [3],
+        meaningEn: ['you'],
+        meaningVi: 'bạn',
+        hsk: 1,
+      },
+      {
+        id: 'hao',
+        hanzi: '好',
+        pinyin: 'hǎo',
+        pinyinPlain: 'hao',
+        tones: [3],
+        meaningEn: ['good'],
+        meaningVi: 'tốt',
+        hsk: 1,
+      },
+    ];
+
+    let checkedPinyinQuestions = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const questions = generateQuizQuestions(entries, {}, 6, makeSeededRng(seed));
+      for (const q of questions) {
+        if (q.kind === 'pinyin-to-hanzi') {
+          checkedPinyinQuestions++;
+          const normalizedPinyins = q.options.map((o) => o.pinyin.trim().toLowerCase());
+          expect(new Set(normalizedPinyins).size).toBe(q.options.length);
+        }
+      }
+    }
+    expect(checkedPinyinQuestions).toBeGreaterThan(0);
+  });
 });
 
 describe('generateMatchBoard', () => {

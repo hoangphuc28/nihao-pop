@@ -67,23 +67,28 @@ function pickOptions(
   const chosen: VocabEntry[] = [target];
   const usedIds = new Set<string>([target.id]);
   const usedHanzi = new Set<string>([normalizeText(target.hanzi)]);
+  const usedPinyin = new Set<string>([normalizeText(target.pinyin)]);
   const usedVi = new Set<string>([normalizeText(getDisplayMeaning(target, 'vi'))]);
   const usedEn = new Set<string>([normalizeText(getDisplayMeaning(target, 'en'))]);
+  const requireDistinctPinyin = kind === 'pinyin-to-hanzi';
 
   const candidates = shuffle(pool, rng);
 
-  // First pass: enforce distinct id, distinct hanzi, and distinct meanings in both languages
+  // First pass: enforce distinct id, distinct hanzi, distinct meanings in both languages,
+  // and distinct normalized pinyin when kind === 'pinyin-to-hanzi' (prevents homophone ambiguity)
   for (const candidate of candidates) {
     if (chosen.length >= maxOptions) {
       break;
     }
     const hanziKey = normalizeText(candidate.hanzi);
+    const pinyinKey = normalizeText(candidate.pinyin);
     const viKey = normalizeText(getDisplayMeaning(candidate, 'vi'));
     const enKey = normalizeText(getDisplayMeaning(candidate, 'en'));
 
     if (
       usedIds.has(candidate.id) ||
       usedHanzi.has(hanziKey) ||
+      (requireDistinctPinyin && usedPinyin.has(pinyinKey)) ||
       usedVi.has(viKey) ||
       usedEn.has(enKey)
     ) {
@@ -93,24 +98,32 @@ function pickOptions(
     chosen.push(candidate);
     usedIds.add(candidate.id);
     usedHanzi.add(hanziKey);
+    usedPinyin.add(pinyinKey);
     usedVi.add(viKey);
     usedEn.add(enKey);
   }
 
   // Second pass (only for *-to-hanzi kinds where meanings aren't displayed on option buttons):
-  // fill remaining slots with distinct id & hanzi if strict meaning filtering left fewer than maxOptions.
+  // fill remaining slots with distinct id, hanzi, and (for pinyin-to-hanzi) distinct pinyin
+  // if strict meaning filtering left fewer than maxOptions.
   if (chosen.length < maxOptions && kind !== 'hanzi-to-meaning') {
     for (const candidate of candidates) {
       if (chosen.length >= maxOptions) {
         break;
       }
       const hanziKey = normalizeText(candidate.hanzi);
-      if (usedIds.has(candidate.id) || usedHanzi.has(hanziKey)) {
+      const pinyinKey = normalizeText(candidate.pinyin);
+      if (
+        usedIds.has(candidate.id) ||
+        usedHanzi.has(hanziKey) ||
+        (requireDistinctPinyin && usedPinyin.has(pinyinKey))
+      ) {
         continue;
       }
       chosen.push(candidate);
       usedIds.add(candidate.id);
       usedHanzi.add(hanziKey);
+      usedPinyin.add(pinyinKey);
     }
   }
 
