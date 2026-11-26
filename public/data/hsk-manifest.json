@@ -1,0 +1,29 @@
+{
+  "levels": {
+    "1": {
+      "count": 150,
+      "file": "/data/hsk-1.json"
+    },
+    "2": {
+      "count": 147,
+      "file": "/data/hsk-2.json"
+    },
+    "3": {
+      "count": 298,
+      "file": "/data/hsk-3.json"
+    },
+    "4": {
+      "count": 598,
+      "file": "/data/hsk-4.json"
+    },
+    "5": {
+      "count": 1298,
+      "file": "/data/hsk-5.json"
+    },
+    "6": {
+      "count": 2500,
+      "file": "/data/hsk-6.json"
+    }
+  },
+  "totalWords": 4991
+}
