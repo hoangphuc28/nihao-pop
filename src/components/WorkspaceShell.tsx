@@ -10,10 +10,11 @@ import {
   Languages,
   Layers,
   LogIn,
-  LogOut,
   Map as MapIcon,
   PenTool,
+  Sparkles,
   Target,
+  UserCircle2,
   Volume2,
   VolumeX,
   X,
@@ -29,6 +30,7 @@ export interface AuthUserSummary {
   email?: string;
   displayName?: string;
   avatarUrl?: string;
+  role?: 'student' | 'teacher';
 }
 
 export interface WorkspaceShellProps {
@@ -38,12 +40,15 @@ export interface WorkspaceShellProps {
   progress: ProgressState;
   user?: AuthUserSummary | null;
   syncing?: boolean;
+  isLoading?: boolean;
+  guestActionsLeft?: number | null;
   activeCustomDeckTitle?: string | null;
   onSelectMode: (mode: StudyMode) => void;
   onSelectLevel: (level: HskLevel) => void;
   onToggleLang: () => void;
   onToggleSfx: () => void;
   onOpenAuth?: () => void;
+  onOpenAccount?: () => void;
   onSignOut?: () => void;
   onExitCustomDeck?: () => void;
   children: React.ReactNode;
@@ -100,13 +105,15 @@ export function WorkspaceShell({
   progress,
   user = null,
   syncing = false,
+  isLoading = false,
+  guestActionsLeft = null,
   activeCustomDeckTitle = null,
   onSelectMode,
   onSelectLevel,
   onToggleLang,
   onToggleSfx,
   onOpenAuth,
-  onSignOut,
+  onOpenAccount,
   onExitCustomDeck,
   children,
 }: WorkspaceShellProps): React.JSX.Element {
@@ -209,54 +216,48 @@ export function WorkspaceShell({
           </div>
 
           {/* Account / Google Sign-in Widget */}
-          {onOpenAuth && (
+          {(onOpenAuth || onOpenAccount) && (
             user ? (
-              <div className="rounded-2xl bg-emerald-50/80 border-2 border-emerald-200/80 p-2.5 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  {user.avatarUrl ? (
-                    <img
-                      src={user.avatarUrl}
-                      alt=""
-                      className="h-8 w-8 rounded-full border border-emerald-300 shrink-0"
-                    />
-                  ) : (
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-xs font-extrabold text-white">
-                      {(user.displayName || user.email || 'U')[0].toUpperCase()}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-[#1E293B] truncate">
-                      {user.displayName || user.email}
-                    </div>
-                    <div className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
-                      <Cloud className="w-3 h-3" aria-hidden="true" />
-                      <span>{syncing ? t(lang, 'auth.syncing') : t(lang, 'auth.cloudSynced')}</span>
-                    </div>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playPop();
+                  onOpenAccount?.();
+                }}
+                className="w-full text-left rounded-2xl bg-emerald-50/80 border-2 border-emerald-200/80 hover:border-emerald-300 p-2.5 flex items-center gap-2.5 transition-colors cursor-pointer"
+              >
+                {user.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt=""
+                    className="h-8 w-8 rounded-full border border-emerald-300 shrink-0 object-cover"
+                  />
+                ) : (
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-xs font-extrabold text-white">
+                    {(user.displayName || user.email || 'U')[0].toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-extrabold text-[#1E293B] truncate">
+                    {user.displayName || user.email}
+                  </div>
+                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
+                    <Cloud className="w-3 h-3" aria-hidden="true" />
+                    <span>{syncing ? t(lang, 'auth.syncing') : t(lang, 'auth.cloudSynced')}</span>
                   </div>
                 </div>
-                {onSignOut && (
-                  <button
-                    type="button"
-                    onClick={onSignOut}
-                    title={t(lang, 'auth.signOut')}
-                    aria-label={t(lang, 'auth.signOut')}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-rose-500 cursor-pointer"
-                  >
-                    <LogOut className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
+              </button>
             ) : (
               <button
                 type="button"
                 onClick={() => {
                   soundEngine.playPop();
-                  onOpenAuth();
+                  onOpenAuth?.();
                 }}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-white border-2 border-slate-200 border-b-[4px] border-b-slate-300 px-3 py-2 text-xs font-display font-extrabold text-[#1E293B] hover:border-[#FF7A59] hover:text-[#EA580C] active:translate-y-[1px] cursor-pointer"
               >
                 <LogIn className="w-4 h-4 text-[#FF7A59]" aria-hidden="true" />
-                <span>{t(lang, 'auth.signInGoogle')}</span>
+                <span>{t(lang, 'auth.signIn')}</span>
               </button>
             )
           )}
@@ -335,14 +336,27 @@ export function WorkspaceShell({
             >
               <GraduationCap className="w-4 h-4" />
             </button>
-            {onOpenAuth && !user && (
+            {(onOpenAuth || onOpenAccount) && (
               <button
                 type="button"
-                onClick={onOpenAuth}
-                aria-label={t(lang, 'auth.signIn')}
-                className="rounded-xl bg-[#FF7A59] px-2 py-1 text-xs font-extrabold text-white cursor-pointer"
+                onClick={() => {
+                  soundEngine.playPop();
+                  if (user) onOpenAccount?.();
+                  else onOpenAuth?.();
+                }}
+                aria-label={user ? t(lang, 'account.title') : t(lang, 'auth.signIn')}
+                className={[
+                  'rounded-xl border p-1.5 cursor-pointer flex items-center justify-center',
+                  user
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                    : 'bg-[#FF7A59] border-[#EA580C] text-white',
+                ].join(' ')}
               >
-                <LogIn className="w-4 h-4" />
+                {user?.avatarUrl ? (
+                  <img src={user.avatarUrl} alt="" className="w-4 h-4 rounded-full object-cover" />
+                ) : (
+                  <UserCircle2 className="w-4 h-4" />
+                )}
               </button>
             )}
             <button
@@ -426,23 +440,90 @@ export function WorkspaceShell({
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.playPop();
-              onSelectMode('study');
-            }}
-            className={[
-              'shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-extrabold border-2 transition-all cursor-pointer',
-              dueCount > 0
-                ? 'bg-[#FFF7ED] border-[#FDBA74] text-[#EA580C] hover:bg-[#FFEDD5]'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100',
-            ].join(' ')}
-          >
-            <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{t(lang, 'nav.dueBadge', { count: dueCount })}</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {!user && guestActionsLeft !== null && guestActionsLeft > 0 && guestActionsLeft <= 4 && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playPop();
+                  onOpenAuth?.();
+                }}
+                className="hidden sm:inline-flex items-center gap-1 rounded-full bg-amber-50 border-2 border-amber-200 px-3 py-1 text-xs font-extrabold text-amber-800 hover:bg-amber-100 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
+                <span>{t(lang, 'auth.trialRemaining', { left: guestActionsLeft })}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playPop();
+                onSelectMode('study');
+              }}
+              className={[
+                'shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-extrabold border-2 transition-all cursor-pointer',
+                dueCount > 0
+                  ? 'bg-[#FFF7ED] border-[#FDBA74] text-[#EA580C] hover:bg-[#FFEDD5]'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100',
+              ].join(' ')}
+            >
+              <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t(lang, 'nav.dueBadge', { count: dueCount })}</span>
+            </button>
+
+            {/* Desktop Top-Right Account Icon */}
+            {(onOpenAuth || onOpenAccount) && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playPop();
+                  if (user) onOpenAccount?.();
+                  else onOpenAuth?.();
+                }}
+                aria-label={user ? t(lang, 'account.title') : t(lang, 'auth.signIn')}
+                title={user ? t(lang, 'account.title') : t(lang, 'auth.signIn')}
+                className={[
+                  'hidden lg:inline-flex items-center justify-center relative h-10 w-10 rounded-full border-2 transition-all cursor-pointer',
+                  user
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:border-emerald-400'
+                    : 'bg-white border-slate-200 text-slate-600 hover:border-[#FF7A59] hover:text-[#EA580C]',
+                ].join(' ')}
+              >
+                {user?.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt=""
+                    className="h-9 w-9 rounded-full object-cover"
+                  />
+                ) : user ? (
+                  <span className="font-display font-extrabold text-sm">
+                    {(user.displayName || user.email || 'U')[0].toUpperCase()}
+                  </span>
+                ) : (
+                  <UserCircle2 className="w-5 h-5" aria-hidden="true" />
+                )}
+                {user && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-500 border-2 border-white"
+                  />
+                )}
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* Sleek Top Page Loading Bar (only visible while loading data) */}
+        {isLoading && (
+          <div
+            role="progressbar"
+            aria-label="Loading"
+            className="h-1 w-full bg-orange-100 overflow-hidden"
+          >
+            <div className="h-full w-1/3 bg-gradient-to-r from-[#FF7A59] via-[#FBBF24] to-[#10B981] animate-pulse rounded-full" />
+          </div>
+        )}
       </header>
 
       {/* Main Content Area */}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { HskLevel, VocabEntry } from '../data/types';
 import { STORAGE_KEY } from '../storage/progressStore';
 import { App } from '../App';
@@ -155,25 +155,43 @@ describe('App integration', () => {
     vi.useRealTimers();
   });
 
-  it('dismisses SplashScreen, persists sessionStorage flag, and enters WorkspaceShell', async () => {
-    vi.useFakeTimers();
+  it('enters WorkspaceShell directly without SplashScreen and opens AuthModal from Account icon', async () => {
     render(<App />);
 
-    const startBtn = screen.getByRole('button', { name: /Bắt đầu học/i });
-    expect(startBtn).toBeDisabled();
+    // No splash start button — goes straight into the workspace
+    expect(screen.queryByRole('button', { name: /Bắt đầu học/i })).not.toBeInTheDocument();
 
-    await act(async () => {
-      vi.advanceTimersByTime(1000);
-    });
-
-    expect(startBtn).not.toBeDisabled();
-    vi.useRealTimers();
-
-    fireEvent.click(startBtn);
-
-    expect(sessionStorage.getItem('nihaopop_splash_seen')).toBe('1');
     await waitFor(() => {
       expect(screen.getByLabelText('Sidebar navigation')).toBeInTheDocument();
+    });
+
+    // Clicking the Account / Sign In button opens AuthModal with Google, Facebook, and Email options
+    const signInButtons = screen.getAllByRole('button', { name: /Đăng nhập/i });
+    fireEvent.click(signInButtons[0]);
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: /Đăng nhập/i })).toBeInTheDocument();
+    });
+  });
+
+  it('triggers AuthModal trial prompt once guest reaches the free action limit', async () => {
+    // Seed 7 prior guest actions so the 8th study rating hits GUEST_TRIAL_LIMIT (8)
+    localStorage.setItem('nihaopop_guest_actions_v1', '7');
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('你好')).toBeInTheDocument();
+    });
+
+    // Flip flashcard and rate "Nhớ"
+    fireEvent.click(screen.getByText('你好'));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Nhớ/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Nhớ/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/hoàn thành 8 lượt học thử/i)).toBeInTheDocument();
     });
   });
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Cloud, Mail, X, CheckCircle2, AlertCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Cloud, Mail, Sparkles, X } from 'lucide-react';
 import type { Lang } from '../data/types';
 import { t } from '../i18n';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
@@ -9,35 +9,44 @@ import { Card25D } from './Card25D';
 
 export interface AuthModalProps {
   lang: Lang;
+  trialGateTriggered?: boolean;
+  trialLimit?: number;
   onClose: () => void;
 }
 
-export function AuthModal({ lang, onClose }: AuthModalProps): React.JSX.Element {
+export function AuthModal({
+  lang,
+  trialGateTriggered = false,
+  trialLimit = 8,
+  onClose,
+}: AuthModalProps): React.JSX.Element {
   const [email, setEmail] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loadingProvider, setLoadingProvider] = useState<'google' | 'facebook' | 'email' | null>(
+    null,
+  );
   const [emailSent, setEmailSent] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleGoogleLogin = async () => {
+  const handleOAuth = async (provider: 'google' | 'facebook') => {
     if (!supabase) return;
-    setLoading(true);
+    setLoadingProvider(provider);
     setErrorMsg(null);
     const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
+      provider,
       options: {
         redirectTo: window.location.origin,
       },
     });
     if (error) {
       setErrorMsg(error.message);
-      setLoading(false);
+      setLoadingProvider(null);
     }
   };
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase || !email.trim()) return;
-    setLoading(true);
+    setLoadingProvider('email');
     setErrorMsg(null);
     const { error } = await supabase.auth.signInWithOtp({
       email: email.trim(),
@@ -45,7 +54,7 @@ export function AuthModal({ lang, onClose }: AuthModalProps): React.JSX.Element 
         emailRedirectTo: window.location.origin,
       },
     });
-    setLoading(false);
+    setLoadingProvider(null);
     if (error) {
       setErrorMsg(error.message);
     } else {
@@ -53,9 +62,11 @@ export function AuthModal({ lang, onClose }: AuthModalProps): React.JSX.Element 
     }
   };
 
+  const isBusy = loadingProvider !== null;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
       aria-label={t(lang, 'auth.modalTitle')}
@@ -78,19 +89,31 @@ export function AuthModal({ lang, onClose }: AuthModalProps): React.JSX.Element 
             <X className="h-5 w-5" />
           </button>
 
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FF7A59] to-[#FF5A5F] text-white shadow-sm">
-              <Cloud className="h-6 w-6" />
-            </div>
-            <div>
-              <h2 className="font-display text-xl font-extrabold text-[#1E293B]">
-                {t(lang, 'auth.modalTitle')}
-              </h2>
-              <p className="text-xs font-semibold text-slate-500">
-                {t(lang, 'auth.modalDesc')}
+          {trialGateTriggered ? (
+            <div className="rounded-2xl border-2 border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50 p-4 space-y-1.5 pr-8">
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#EA580C]">
+                <Sparkles className="h-4 w-4 text-amber-500" />
+                <span>{t(lang, 'auth.trialTitle', { count: trialLimit })}</span>
+              </div>
+              <p className="text-sm font-bold text-[#1E293B] leading-snug">
+                {t(lang, 'auth.trialDesc')}
               </p>
             </div>
-          </div>
+          ) : (
+            <div className="flex items-center gap-3 pr-6">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FF7A59] to-[#FF5A5F] text-white shadow-sm">
+                <Cloud className="h-6 w-6" />
+              </div>
+              <div>
+                <h2 className="font-display text-xl font-extrabold text-[#1E293B]">
+                  {t(lang, 'auth.modalTitle')}
+                </h2>
+                <p className="text-xs font-semibold text-slate-500">
+                  {t(lang, 'auth.modalDesc')}
+                </p>
+              </div>
+            </div>
+          )}
 
           {!isSupabaseConfigured ? (
             <div className="rounded-2xl border-2 border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-800 flex items-start gap-2.5">
@@ -103,13 +126,14 @@ export function AuthModal({ lang, onClose }: AuthModalProps): React.JSX.Element 
               <span>{t(lang, 'auth.emailSent')}</span>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3">
+              {/* Google OAuth */}
               <Button25D
                 color="coral"
-                size="lg"
+                size="md"
                 fullWidth
-                disabled={loading}
-                onClick={handleGoogleLogin}
+                disabled={isBusy}
+                onClick={() => handleOAuth('google')}
               >
                 <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -132,29 +156,46 @@ export function AuthModal({ lang, onClose }: AuthModalProps): React.JSX.Element 
                 <span>{t(lang, 'auth.signInGoogle')}</span>
               </Button25D>
 
-              <div className="relative flex items-center justify-center">
+              {/* Facebook OAuth */}
+              <Button25D
+                color="sky"
+                size="md"
+                fullWidth
+                disabled={isBusy}
+                onClick={() => handleOAuth('facebook')}
+              >
+                <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M22 12.06C22 6.5 17.52 2 12 2S2 6.5 2 12.06c0 5.02 3.66 9.18 8.44 9.94v-7.03H7.9v-2.91h2.54V9.85c0-2.52 1.49-3.91 3.78-3.91 1.09 0 2.24.2 2.24.2v2.47h-1.26c-1.24 0-1.63.78-1.63 1.57v1.88h2.78l-.44 2.91h-2.34V22c4.78-.76 8.43-4.92 8.43-9.94z"
+                  />
+                </svg>
+                <span>{t(lang, 'auth.signInFacebook')}</span>
+              </Button25D>
+
+              <div className="relative flex items-center justify-center py-1">
                 <div className="h-px w-full bg-slate-200" />
-                <span className="bg-white px-3 text-xs font-bold uppercase text-slate-400">
-                  or
+                <span className="bg-white px-3 text-xs font-bold text-slate-400 whitespace-nowrap">
+                  {t(lang, 'auth.orEmail')}
                 </span>
                 <div className="h-px w-full bg-slate-200" />
               </div>
 
-              <form onSubmit={handleEmailLogin} className="space-y-3">
+              <form onSubmit={handleEmailLogin} className="space-y-2.5">
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder={t(lang, 'auth.emailPlaceholder')}
-                  className="w-full rounded-2xl border-2 border-slate-200 bg-slate-50/70 px-4 py-3 text-sm font-bold text-[#1E293B] focus:border-[#FF7A59] focus:bg-white focus:outline-none"
+                  className="w-full rounded-2xl border-2 border-slate-200 bg-slate-50/70 px-4 py-2.5 text-sm font-bold text-[#1E293B] focus:border-[#FF7A59] focus:bg-white focus:outline-none"
                 />
                 <Button25D
                   type="submit"
                   color="white"
                   size="md"
                   fullWidth
-                  disabled={loading || !email.trim()}
+                  disabled={isBusy || !email.trim()}
                 >
                   <Mail className="h-4 w-4 text-[#FF7A59]" />
                   <span>{t(lang, 'auth.signInEmail')}</span>

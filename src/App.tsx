@@ -13,6 +13,7 @@ import {
   updateRoadmap,
   type ProgressState,
   type RoadmapGoal,
+  type UserPreferences,
 } from './storage/progressStore';
 import {
   mergeProgressStates,
@@ -31,10 +32,10 @@ import {
 } from './storage/teacherStore';
 import { supabase } from './lib/supabase';
 import { soundEngine } from './audio/soundEngine';
+import { AccountModal } from './components/AccountModal';
 import { AuthModal } from './components/AuthModal';
 import { Button25D } from './components/Button25D';
 import { Card25D } from './components/Card25D';
-import { SplashScreen } from './components/SplashScreen';
 import { WorkspaceShell, type AuthUserSummary } from './components/WorkspaceShell';
 import { StudyScreen } from './features/study/StudyScreen';
 import { QuizScreen } from './features/quiz/QuizScreen';
@@ -45,26 +46,28 @@ import { RoadmapScreen } from './features/roadmap/RoadmapScreen';
 import { TeacherStudioScreen } from './features/teacher/TeacherStudioScreen';
 import { t } from './i18n';
 
-const SPLASH_SEEN_KEY = 'nihaopop_splash_seen';
+export const GUEST_TRIAL_LIMIT = 8;
+const GUEST_ACTIONS_KEY = 'nihaopop_guest_actions_v1';
 
-function readSplashSeen(): boolean {
+function readGuestActions(): number {
   try {
-    return sessionStorage.getItem(SPLASH_SEEN_KEY) === '1';
+    const raw = localStorage.getItem(GUEST_ACTIONS_KEY);
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : 0;
   } catch {
-    return false;
+    return 0;
   }
 }
 
-function writeSplashSeen(): void {
+function writeGuestActions(count: number): void {
   try {
-    sessionStorage.setItem(SPLASH_SEEN_KEY, '1');
+    localStorage.setItem(GUEST_ACTIONS_KEY, String(count));
   } catch {
     // Safe no-op in restricted storage environments
   }
 }
 
 export function App(): React.JSX.Element {
-  const [splashDismissed, setSplashDismissed] = useState<boolean>(() => readSplashSeen());
   const [progress, setProgress] = useState<ProgressState>(() => loadProgress());
   const [activeMode, setActiveMode] = useState<StudyMode>('study');
   const [hskEntries, setHskEntries] = useState<VocabEntry[]>([]);
@@ -75,9 +78,12 @@ export function App(): React.JSX.Element {
   const [ttsToastVisible, setTtsToastVisible] = useState<boolean>(false);
   const ttsTimerRef = useRef<number | null>(null);
 
-  // Auth & Cloud sync state
+  // Auth, Account & Guest Trial state
   const [user, setUser] = useState<AuthUserSummary | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [trialGateTriggered, setTrialGateTriggered] = useState<boolean>(false);
+  const [accountModalOpen, setAccountModalOpen] = useState<boolean>(false);
+  const [guestActions, setGuestActions] = useState<number>(() => readGuestActions());
   const [syncing, setSyncing] = useState<boolean>(false);
   const syncTimerRef = useRef<number | null>(null);
 
@@ -127,30 +133,56 @@ export function App(): React.JSX.Element {
         setUser(null);
         return;
       }
+
+      const fallbackName =
+        typeof rawUser.user_metadata?.full_name === 'string'
+          ? rawUser.user_metadata.full_name
+          : typeof rawUser.user_metadata?.name === 'string'
+            ? rawUser.user_metadata.name
+            : rawUser.email?.split('@')[0];
+
       const summary: AuthUserSummary = {
         id: rawUser.id,
         email: rawUser.email,
-        displayName:
-          typeof rawUser.user_metadata?.full_name === 'string'
-            ? rawUser.user_metadata.full_name
-            : typeof rawUser.user_metadata?.name === 'string'
-              ? rawUser.user_metadata.name
-              : rawUser.email?.split('@')[0],
+        displayName: fallbackName,
         avatarUrl:
           typeof rawUser.user_metadata?.avatar_url === 'string'
             ? rawUser.user_metadata.avatar_url
             : undefined,
+        role: 'student',
       };
       setUser(summary);
       setAuthModalOpen(false);
+      setTrialGateTriggered(false);
       setSyncing(true);
 
-      const [remoteProgress, cloudDecks] = await Promise.all([
+      const [profileRes, remoteProgress, cloudDecks] = await Promise.all([
+        supabase
+          ? supabase
+              .from('profiles')
+              .select('display_name, avatar_url, role')
+              .eq('id', rawUser.id)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
         pullCloudProgress(rawUser.id),
         listCloudDecks(rawUser.id),
       ]);
 
       if (!active) return;
+
+      if (profileRes.data) {
+        setUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                displayName: profileRes.data?.display_name || prev.displayName,
+                avatarUrl: profileRes.data?.avatar_url || prev.avatarUrl,
+                role: profileRes.data?.role === 'teacher' ? 'teacher' : 'student',
+              }
+            : prev,
+        );
+      }
+
       if (remoteProgress) {
         setProgress((local) => {
           const merged = mergeProgressStates(local, remoteProgress);
@@ -191,20 +223,14 @@ export function App(): React.JSX.Element {
     if (!code) return;
     void fetchDeckByShareCode(code).then((found) => {
       if (found) {
-        setSplashDismissed(true);
-        writeSplashSeen();
         setActiveCustomDeck(found);
         setActiveMode('study');
       }
     });
   }, []);
 
-  // Load active HSK level vocabulary
+  // Load active HSK level vocabulary immediately on mount/level change
   useEffect(() => {
-    if (!splashDismissed) {
-      return;
-    }
-
     let cancelled = false;
     setLoadingLevel(true);
     setLoadError(false);
@@ -226,7 +252,7 @@ export function App(): React.JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [activeLevel, reloadNonce, splashDismissed]);
+  }, [activeLevel, reloadNonce]);
 
   // Cleanup timers on unmount
   useEffect(() => {
@@ -245,11 +271,19 @@ export function App(): React.JSX.Element {
     [activeEntries, progress.cards],
   );
 
-  const handleSplashStart = useCallback(() => {
-    writeSplashSeen();
-    soundEngine.playPop();
-    setSplashDismissed(true);
-  }, []);
+  // Track guest trial usage and prompt sign-up/sign-in once free trial limit is reached
+  const trackGuestAction = useCallback(() => {
+    if (user) return;
+    setGuestActions((prev) => {
+      const next = prev + 1;
+      writeGuestActions(next);
+      if (next >= GUEST_TRIAL_LIMIT) {
+        setTrialGateTriggered(true);
+        setAuthModalOpen(true);
+      }
+      return next;
+    });
+  }, [user]);
 
   const handleSelectLevel = useCallback((level: HskLevel) => {
     setActiveCustomDeck(null);
@@ -278,15 +312,27 @@ export function App(): React.JSX.Element {
     );
   }, []);
 
-  const handleRateCard = useCallback((vocabId: string, rating: SrsRating) => {
-    setProgress((prev) => recordSrsReview(prev, vocabId, rating));
+  const handleUpdatePreferences = useCallback((patch: Partial<UserPreferences>) => {
+    if (typeof patch.sfxEnabled === 'boolean') {
+      soundEngine.setEnabled(patch.sfxEnabled);
+    }
+    setProgress((prev) => updatePreferences(prev, patch));
   }, []);
+
+  const handleRateCard = useCallback(
+    (vocabId: string, rating: SrsRating) => {
+      setProgress((prev) => recordSrsReview(prev, vocabId, rating));
+      trackGuestAction();
+    },
+    [trackGuestAction],
+  );
 
   const handleRecordPractice = useCallback(
     (vocabId: string, correct: boolean, xpDelta?: number) => {
       setProgress((prev) => recordPracticeActivity(prev, vocabId, correct, xpDelta));
+      trackGuestAction();
     },
-    [],
+    [trackGuestAction],
   );
 
   const handleToggleMastered = useCallback((vocabId: string) => {
@@ -346,10 +392,41 @@ export function App(): React.JSX.Element {
     setActiveMode('study');
   }, []);
 
+  const handleUpdateProfile = useCallback(
+    async (patch: { displayName: string; role: 'student' | 'teacher' }) => {
+      if (!user) return;
+      setUser((prev) => (prev ? { ...prev, ...patch } : prev));
+      if (supabase) {
+        await supabase
+          .from('profiles')
+          .upsert(
+            {
+              id: user.id,
+              display_name: patch.displayName,
+              role: patch.role,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'id' },
+          );
+      }
+    },
+    [user],
+  );
+
+  const handleSyncNow = useCallback(() => {
+    if (!user) return;
+    setSyncing(true);
+    void pushCloudProgress(user.id, progress, {
+      displayName: user.displayName,
+      avatarUrl: user.avatarUrl,
+    }).finally(() => setSyncing(false));
+  }, [progress, user]);
+
   const handleSignOut = useCallback(() => {
     if (!supabase) return;
     void supabase.auth.signOut();
     setUser(null);
+    setAccountModalOpen(false);
   }, []);
 
   const handleTtsUnavailable = useCallback(() => {
@@ -362,16 +439,14 @@ export function App(): React.JSX.Element {
     }, 4500);
   }, []);
 
-  if (!splashDismissed) {
-    return <SplashScreen lang={lang} onStart={handleSplashStart} />;
-  }
-
   const isVocabMode =
     activeMode === 'study' ||
     activeMode === 'quiz' ||
     activeMode === 'tones' ||
     activeMode === 'writing' ||
     activeMode === 'dictionary';
+
+  const guestActionsLeft = user ? null : Math.max(0, GUEST_TRIAL_LIMIT - guestActions);
 
   return (
     <WorkspaceShell
@@ -381,16 +456,42 @@ export function App(): React.JSX.Element {
       progress={progress}
       user={user}
       syncing={syncing}
+      isLoading={(!activeCustomDeck && isVocabMode && loadingLevel) || syncing}
+      guestActionsLeft={guestActionsLeft}
       activeCustomDeckTitle={activeCustomDeck?.title ?? null}
       onSelectMode={setActiveMode}
       onSelectLevel={handleSelectLevel}
       onToggleLang={handleToggleLang}
       onToggleSfx={handleToggleSfx}
-      onOpenAuth={() => setAuthModalOpen(true)}
+      onOpenAuth={() => {
+        setTrialGateTriggered(false);
+        setAuthModalOpen(true);
+      }}
+      onOpenAccount={() => setAccountModalOpen(true)}
       onSignOut={handleSignOut}
       onExitCustomDeck={() => setActiveCustomDeck(null)}
     >
-      {authModalOpen && <AuthModal lang={lang} onClose={() => setAuthModalOpen(false)} />}
+      {authModalOpen && (
+        <AuthModal
+          lang={lang}
+          trialGateTriggered={trialGateTriggered}
+          trialLimit={GUEST_TRIAL_LIMIT}
+          onClose={() => setAuthModalOpen(false)}
+        />
+      )}
+
+      {accountModalOpen && user && (
+        <AccountModal
+          user={user}
+          progress={progress}
+          syncing={syncing}
+          onUpdateProfile={handleUpdateProfile}
+          onUpdatePreferences={handleUpdatePreferences}
+          onSyncNow={handleSyncNow}
+          onSignOut={handleSignOut}
+          onClose={() => setAccountModalOpen(false)}
+        />
+      )}
 
       {/* Non-blocking TTS unavailable banner */}
       {ttsToastVisible && (
