@@ -3,6 +3,18 @@ import type { WordProgress, WordStatus } from './srs';
 
 export type DictionaryStatusFilter = 'all' | WordStatus;
 
+interface NormalizedEntry {
+  normPinyin: string;
+  compactPinyin: string;
+  normPlain: string;
+  compactPlain: string;
+  normHanViet: string | null;
+  normMeaningVi: string | null;
+  normMeaningEn: string[];
+}
+
+const normalizedCache = new WeakMap<VocabEntry, NormalizedEntry>();
+
 function normalizeText(value: string): string {
   return value
     .normalize('NFD')
@@ -10,6 +22,28 @@ function normalizeText(value: string): string {
     .replace(/[đĐ]/g, 'd')
     .toLowerCase()
     .trim();
+}
+
+function getNormalizedEntry(entry: VocabEntry): NormalizedEntry {
+  const cached = normalizedCache.get(entry);
+  if (cached) {
+    return cached;
+  }
+
+  const normPinyin = normalizeText(entry.pinyin);
+  const normPlain = normalizeText(entry.pinyinPlain);
+  const normalized: NormalizedEntry = {
+    normPinyin,
+    compactPinyin: normPinyin.replace(/\s+/g, ''),
+    normPlain,
+    compactPlain: normPlain.replace(/\s+/g, ''),
+    normHanViet: entry.hanViet ? normalizeText(entry.hanViet) : null,
+    normMeaningVi: entry.meaningVi ? normalizeText(entry.meaningVi) : null,
+    normMeaningEn: entry.meaningEn.map(normalizeText),
+  };
+
+  normalizedCache.set(entry, normalized);
+  return normalized;
 }
 
 function getEntryStatus(
@@ -55,35 +89,35 @@ export function filterDictionary(
       return true;
     }
 
-    const normPinyin = normalizeText(entry.pinyin);
-    if (normPinyin.includes(normalizedQuery)) {
+    const norm = getNormalizedEntry(entry);
+
+    if (norm.normPinyin.includes(normalizedQuery)) {
       return true;
     }
 
-    const normPlain = normalizeText(entry.pinyinPlain);
-    if (normPlain.includes(normalizedQuery)) {
+    if (norm.normPlain.includes(normalizedQuery)) {
       return true;
     }
 
     if (compactQuery) {
-      if (normPlain.replace(/\s+/g, '').includes(compactQuery)) {
+      if (norm.compactPlain.includes(compactQuery)) {
         return true;
       }
-      if (normPinyin.replace(/\s+/g, '').includes(compactQuery)) {
+      if (norm.compactPinyin.includes(compactQuery)) {
         return true;
       }
     }
 
-    if (entry.hanViet && normalizeText(entry.hanViet).includes(normalizedQuery)) {
+    if (norm.normHanViet && norm.normHanViet.includes(normalizedQuery)) {
       return true;
     }
 
-    if (entry.meaningVi && normalizeText(entry.meaningVi).includes(normalizedQuery)) {
+    if (norm.normMeaningVi && norm.normMeaningVi.includes(normalizedQuery)) {
       return true;
     }
 
-    for (const gloss of entry.meaningEn) {
-      if (normalizeText(gloss).includes(normalizedQuery)) {
+    for (const gloss of norm.normMeaningEn) {
+      if (gloss.includes(normalizedQuery)) {
         return true;
       }
     }

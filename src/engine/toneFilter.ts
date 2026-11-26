@@ -81,7 +81,32 @@ export function generateListeningQuestions(
     const distractorPool = entries.filter(
       (candidate) => candidate.id !== entry.id && candidate.hanzi !== entry.hanzi,
     );
-    const distractors = shuffle(distractorPool, rng).slice(0, 3);
+    const shuffledPool = shuffle(distractorPool, rng);
+
+    const usedPinyins = new Set<string>([entry.pinyin.trim().toLowerCase()]);
+    const distractors: VocabEntry[] = [];
+    const fallbackPool: VocabEntry[] = [];
+
+    for (const candidate of shuffledPool) {
+      if (distractors.length >= 3) {
+        break;
+      }
+      const normPinyin = candidate.pinyin.trim().toLowerCase();
+      if (!usedPinyins.has(normPinyin)) {
+        usedPinyins.add(normPinyin);
+        distractors.push(candidate);
+      } else {
+        fallbackPool.push(candidate);
+      }
+    }
+
+    for (const candidate of fallbackPool) {
+      if (distractors.length >= 3) {
+        break;
+      }
+      distractors.push(candidate);
+    }
+
     const options = shuffle([entry, ...distractors], rng);
     const correctIndex = options.findIndex((opt) => opt.id === entry.id);
 

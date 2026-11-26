@@ -31,6 +31,7 @@ export interface WritingScreenProps {
 
 const CANVAS_SIZE = 280;
 const CANVAS_PADDING = 16;
+const PAGE_SIZE = 60;
 
 function extractCharacters(hanzi: string): string[] {
   const chars = Array.from(hanzi.trim());
@@ -48,6 +49,7 @@ export function WritingScreen({
   const { lang, toneColors } = progress.preferences;
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selectedWord, setSelectedWord] = useState<VocabEntry | null>(
     () => initialEntry ?? entries[0] ?? null,
   );
@@ -64,6 +66,13 @@ export function WritingScreen({
   const writerRef = useRef<HanziWriter | null>(null);
   const showOutlineRef = useRef(showOutline);
   showOutlineRef.current = showOutline;
+  const selectedWordRef = useRef<VocabEntry | null>(selectedWord);
+  selectedWordRef.current = selectedWord;
+
+  // Reset picker pagination when level entries or search query changes
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [entries, searchQuery]);
 
   // Sync when initialEntry prop changes (e.g. jumping from Flashcards or Dictionary)
   useEffect(() => {
@@ -78,15 +87,16 @@ export function WritingScreen({
     if (entries.length === 0) {
       if (!initialEntry) {
         setSelectedWord(null);
+        setActiveCharIndex(0);
       }
       return;
     }
-    setSelectedWord((current) => {
-      if (current && (entries.some((e) => e.id === current.id) || initialEntry?.id === current.id)) {
-        return current;
-      }
-      return initialEntry ?? entries[0];
-    });
+    const current = selectedWordRef.current;
+    if (current && (entries.some((e) => e.id === current.id) || initialEntry?.id === current.id)) {
+      return;
+    }
+    setSelectedWord(initialEntry ?? entries[0]);
+    setActiveCharIndex(0);
   }, [entries, initialEntry]);
 
   const filteredEntries = useMemo(() => {
@@ -103,6 +113,12 @@ export function WritingScreen({
       return false;
     });
   }, [entries, searchQuery]);
+
+  const visibleEntries = useMemo(
+    () => filteredEntries.slice(0, visibleCount),
+    [filteredEntries, visibleCount],
+  );
+  const remainingCount = Math.max(0, filteredEntries.length - visibleEntries.length);
 
   const chars = useMemo(
     () => (selectedWord ? extractCharacters(selectedWord.hanzi) : []),
@@ -268,7 +284,7 @@ export function WritingScreen({
         </div>
 
         <div className="max-h-[460px] overflow-y-auto pr-1 space-y-1.5">
-          {filteredEntries.map((entry) => {
+          {visibleEntries.map((entry) => {
             const isSelected = selectedWord?.id === entry.id;
             return (
               <button
@@ -302,6 +318,18 @@ export function WritingScreen({
               </button>
             );
           })}
+          {remainingCount > 0 && (
+            <div className="pt-2 pb-1 flex justify-center">
+              <Button25D
+                color="white"
+                size="sm"
+                fullWidth
+                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+              >
+                {t(lang, 'dictionary.loadMore')} ({remainingCount})
+              </Button25D>
+            </div>
+          )}
           {filteredEntries.length === 0 && (
             <p className="text-center text-sm text-slate-500 py-6">
               {t(lang, 'dictionary.noResults')}

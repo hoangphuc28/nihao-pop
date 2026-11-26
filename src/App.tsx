@@ -128,15 +128,13 @@ export function App(): React.JSX.Element {
   }, []);
 
   const handleToggleSfx = useCallback(() => {
-    setProgress((prev) => {
-      const nextEnabled = !prev.preferences.sfxEnabled;
-      soundEngine.setEnabled(nextEnabled);
-      if (nextEnabled) {
-        soundEngine.playPop();
-      }
-      return updatePreferences(prev, { sfxEnabled: nextEnabled });
-    });
-  }, []);
+    const nextEnabled = !progress.preferences.sfxEnabled;
+    soundEngine.setEnabled(nextEnabled);
+    if (nextEnabled) {
+      soundEngine.playPop();
+    }
+    setProgress((prev) => updatePreferences(prev, { sfxEnabled: nextEnabled }));
+  }, [progress.preferences.sfxEnabled]);
 
   const handleToggleShowPinyin = useCallback(() => {
     setProgress((prev) =>

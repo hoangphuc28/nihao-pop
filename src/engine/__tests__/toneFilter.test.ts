@@ -121,6 +121,31 @@ describe('generateListeningQuestions', () => {
     }
   });
 
+  it('excludes homophone distractors when distinct-pinyin candidates exist', () => {
+    const homophonePool: VocabEntry[] = [
+      makeEntry({ id: 'ta-m', hanzi: '他', pinyin: 'tā', pinyinPlain: 'ta', tones: [1] }),
+      makeEntry({ id: 'ta-f', hanzi: '她', pinyin: 'tā', pinyinPlain: 'ta', tones: [1] }),
+      makeEntry({ id: 'ta-n', hanzi: '它', pinyin: 'TĀ ', pinyinPlain: 'ta', tones: [1] }),
+      makeEntry({ id: 'ni', hanzi: '你', pinyin: 'nǐ', pinyinPlain: 'ni', tones: [3] }),
+      makeEntry({ id: 'wo', hanzi: '我', pinyin: 'wǒ', pinyinPlain: 'wo', tones: [3] }),
+      makeEntry({ id: 'hao', hanzi: '好', pinyin: 'hǎo', pinyinPlain: 'hao', tones: [3] }),
+    ];
+
+    const questions = generateListeningQuestions(homophonePool, homophonePool.length, () => 0.3);
+    const taQuestions = questions.filter((q) => q.entry.pinyin.trim().toLowerCase() === 'tā');
+    expect(taQuestions.length).toBeGreaterThan(0);
+
+    for (const q of taQuestions) {
+      expect(q.options).toHaveLength(4);
+      const optionPinyins = q.options.map((opt) => opt.pinyin.trim().toLowerCase());
+      expect(new Set(optionPinyins).size).toBe(4);
+      const homophoneDistractors = q.options.filter(
+        (opt) => opt.id !== q.entry.id && opt.pinyin.trim().toLowerCase() === 'tā',
+      );
+      expect(homophoneDistractors).toHaveLength(0);
+    }
+  });
+
   it('returns empty array for empty entries', () => {
     expect(generateListeningQuestions([], 5)).toEqual([]);
   });

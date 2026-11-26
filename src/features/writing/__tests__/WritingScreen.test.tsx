@@ -5,6 +5,7 @@ import type { VocabEntry } from '../../../data/types';
 import { createDefaultProgress, type ProgressState } from '../../../storage/progressStore';
 import { soundEngine } from '../../../audio/soundEngine';
 import { ttsEngine } from '../../../audio/ttsEngine';
+import { t } from '../../../i18n';
 
 interface MockWriterInstance {
   animateCharacter: ReturnType<typeof vi.fn>;
@@ -262,5 +263,68 @@ describe('WritingScreen (Review Focus #5)', () => {
 
     expect(screen.getByText(/Không tải được dữ liệu nét chữ/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Tải lại nét chữ/i })).toBeInTheDocument();
+  });
+
+  it('paginates word picker at 60 items with Load More button and resets activeCharIndex on level switch', async () => {
+    const user = userEvent.setup();
+    const manyEntries: VocabEntry[] = Array.from({ length: 75 }, (_, i) => ({
+      id: `hsk1-${String(i + 1).padStart(3, '0')}`,
+      hanzi: i === 0 ? '你好' : `字${i + 1}`,
+      pinyin: `p${i + 1}`,
+      pinyinPlain: `p${i + 1}`,
+      tones: [1],
+      meaningEn: [`meaning ${i + 1}`],
+      meaningVi: `nghĩa ${i + 1}`,
+      hsk: 1,
+    }));
+
+    const { rerender } = render(
+      <WritingScreen
+        entries={manyEntries}
+        progress={makeProgress()}
+        onRecordPractice={vi.fn()}
+      />,
+    );
+
+    // Only first 60 entries rendered initially (entry 61 is hidden behind Load More)
+    expect(screen.getByRole('button', { name: /字60/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /字61/ })).not.toBeInTheDocument();
+
+    const loadMoreLabel = t('vi', 'dictionary.loadMore');
+    const loadMoreBtn = screen.getByRole('button', { name: new RegExp(`${loadMoreLabel}.*15`, 'i') });
+    await user.click(loadMoreBtn);
+
+    expect(screen.getByRole('button', { name: /字75/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: new RegExp(loadMoreLabel, 'i') })).not.toBeInTheDocument();
+
+    // Select second character '好' of '你好' (index 1)
+    await user.click(screen.getByRole('button', { name: '好' }));
+    expect(createMock).toHaveBeenLastCalledWith(expect.any(HTMLElement), '好', expect.any(Object));
+
+    // Switch entries to a different HSK level with a 2-character word
+    const level2Entries: VocabEntry[] = [
+      {
+        id: 'hsk2-001',
+        hanzi: '老师',
+        pinyin: 'lǎo shī',
+        pinyinPlain: 'lao shi',
+        tones: [3, 1],
+        meaningEn: ['teacher'],
+        meaningVi: 'giáo viên',
+        hsk: 2,
+      },
+    ];
+
+    rerender(
+      <WritingScreen
+        entries={level2Entries}
+        progress={makeProgress()}
+        onRecordPractice={vi.fn()}
+      />,
+    );
+
+    // activeCharIndex must reset to 0 ('老'), not stay at 1 ('师')
+    expect(createMock).toHaveBeenLastCalledWith(expect.any(HTMLElement), '老', expect.any(Object));
+    expect(screen.getByRole('button', { name: '老' })).toHaveAttribute('aria-pressed', 'true');
   });
 });

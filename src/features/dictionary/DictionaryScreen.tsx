@@ -345,7 +345,7 @@ export function DictionaryScreen({
   const remainingCount = Math.max(0, filteredEntries.length - visibleEntries.length);
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
+    <div className="w-full max-w-6xl mx-auto space-y-5">
       {/* Search & Filter Controls */}
       <Card25D className="p-4 sm:p-5 space-y-4">
         <div className="relative">

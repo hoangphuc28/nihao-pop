@@ -277,7 +277,9 @@ export function WorkspaceShell({
 
       {/* Main Content Area */}
       <main className="flex-1 lg:pl-60 pb-24 lg:pb-8">
-        {children}
+        <div className="px-4 sm:px-6 pt-5 sm:pt-6">
+          {children}
+        </div>
       </main>
 
       {/* Mobile Fixed 5-Tab Bottom Navigation Bar */}
