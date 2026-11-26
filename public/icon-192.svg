@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192" fill="none">
+  <defs>
+    <linearGradient id="coralFace" x1="24" y1="12" x2="168" y2="174" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF7A59" />
+      <stop offset="100%" stop-color="#FF5A5F" />
+    </linearGradient>
+    <linearGradient id="topGloss" x1="96" y1="12" x2="96" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="tileFace" x1="48" y1="42" x2="144" y2="146" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#FFF7ED" />
+    </linearGradient>
+    <linearGradient id="mintBadge" x1="128" y1="24" x2="166" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+  </defs>
+
+  <!-- 2.5D outer bevel base (offset 9px) -->
+  <rect x="12" y="21" width="168" height="162" rx="42" fill="#C2410C" />
+
+  <!-- Coral face -->
+  <rect x="12" y="12" width="168" height="162" rx="42" fill="url(#coralFace)" />
+
+  <!-- Glossy top highlight -->
+  <rect x="18" y="16" width="156" height="76" rx="36" fill="url(#topGloss)" />
+
+  <!-- Inner 2.5D tile base -->
+  <rect x="44" y="48" width="104" height="102" rx="26" fill="#EA580C" fill-opacity="0.45" />
+
+  <!-- Inner 2.5D tile face -->
+  <rect x="44" y="41" width="104" height="102" rx="26" fill="url(#tileFace)" stroke="#FED7AA" stroke-width="2" />
+
+  <!-- Subtle tone-mark accent (3rd tone caron above 好) -->
+  <path
+    d="M84 57 L96 65 L108 57"
+    stroke="#F59E0B"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Bold Hanzi 好 -->
+  <text
+    x="96"
+    y="122"
+    text-anchor="middle"
+    font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    font-size="60"
+    font-weight="700"
+    fill="#1E293B"
+  >好</text>
+
+  <!-- Mint sparkle badge -->
+  <circle cx="147" cy="46" r="20" fill="#059669" />
+  <circle cx="147" cy="43" r="20" fill="url(#mintBadge)" />
+  <path
+    d="M147 31 L150 40 L159 43 L150 46 L147 55 L144 46 L135 43 L144 40 Z"
+    fill="#FFFFFF"
+  />
+</svg>
