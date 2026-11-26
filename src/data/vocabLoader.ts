@@ -27,7 +27,8 @@ export async function loadHskLevel(level: HskLevel): Promise<VocabEntry[]> {
     return inflight;
   }
 
-  const request = (async () => {
+  let request!: Promise<VocabEntry[]>;
+  request = (async () => {
     const res = await fetch(`/data/hsk-${level}.json`);
     if (!res.ok) {
       throw new Error(`Failed to load HSK level ${level}: HTTP ${res.status}`);

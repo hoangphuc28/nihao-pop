@@ -11,6 +11,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "framer-motion": "^14.14.0",
     "hanzi-writer": "^3.5.0",
     "lucide-react": "^1.77.0",

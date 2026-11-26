@@ -1,0 +1,271 @@
+import type { ToneNumber, VocabEntry } from '../data/types';
+import { supabase } from '../lib/supabase';
+
+export const TEACHER_DECKS_STORAGE_KEY = 'nihaopop_teacher_decks_v1';
+
+export interface TeacherDeckItem {
+  id: string;
+  hanzi: string;
+  pinyin: string;
+  tones: ToneNumber[];
+  meaningVi: string;
+  meaningEn: string;
+  hanViet?: string;
+  exampleZh?: string;
+  exampleVi?: string;
+  note?: string;
+}
+
+export interface TeacherDeck {
+  id: string;
+  ownerId?: string;
+  title: string;
+  description: string;
+  lessonNotes: string;
+  shareCode: string;
+  items: TeacherDeckItem[];
+  updatedAt: string;
+}
+
+const TONE_MARK_MAP: Record<string, ToneNumber> = {
+  ā: 1, ē: 1, ī: 1, ō: 1, ū: 1, ǖ: 1,
+  á: 2, é: 2, í: 2, ó: 2, ú: 2, ǘ: 2,
+  ǎ: 3, ě: 3, ǐ: 3, ǒ: 3, ǔ: 3, ǚ: 3,
+  à: 4, è: 4, ì: 4, ò: 4, ù: 4, ǜ: 4,
+};
+
+export function toPlainPinyin(pinyin: string): string {
+  return pinyin
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ü/gi, 'u')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function extractTonesFromMarkedPinyin(pinyin: string): ToneNumber[] {
+  const tokens = pinyin.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return [5];
+  const tones: ToneNumber[] = [];
+  for (const tok of tokens) {
+    const numMatch = tok.match(/([1-5])$/);
+    if (numMatch) {
+      tones.push(Number(numMatch[1]) as ToneNumber);
+      continue;
+    }
+    let found: ToneNumber = 5;
+    for (const ch of tok.toLowerCase()) {
+      if (TONE_MARK_MAP[ch]) {
+        found = TONE_MARK_MAP[ch];
+        break;
+      }
+    }
+    tones.push(found);
+  }
+  return tones.length > 0 ? tones : [5];
+}
+
+export function generateShareCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = 'NP-';
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+export function createNewDeck(title = ''): TeacherDeck {
+  return {
+    id: crypto.randomUUID ? crypto.randomUUID() : `deck-${Date.now()}`,
+    title,
+    description: '',
+    lessonNotes: '',
+    shareCode: generateShareCode(),
+    items: [],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function parseBulkCsvLines(rawText: string): TeacherDeckItem[] {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const items: TeacherDeckItem[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const parts = lines[i].split(/[,;\t]/).map((p) => p.trim());
+    if (parts.length < 2) continue;
+    const hanzi = parts[0];
+    const pinyin = parts[1];
+    const meaningVi = parts[2] || parts[1];
+    const exampleZh = parts[3] || undefined;
+    const exampleVi = parts[4] || undefined;
+    if (!hanzi) continue;
+    items.push({
+      id: `item-${Date.now()}-${i}`,
+      hanzi,
+      pinyin,
+      tones: extractTonesFromMarkedPinyin(pinyin),
+      meaningVi,
+      meaningEn: meaningVi,
+      exampleZh,
+      exampleVi,
+    });
+  }
+  return items;
+}
+
+export function deckToVocabEntries(deck: TeacherDeck): VocabEntry[] {
+  return deck.items.map((item, idx) => ({
+    id: `deck-${deck.shareCode}-${idx + 1}`,
+    hanzi: item.hanzi,
+    pinyin: item.pinyin,
+    pinyinPlain: toPlainPinyin(item.pinyin),
+    tones: item.tones.length > 0 ? item.tones : extractTonesFromMarkedPinyin(item.pinyin),
+    meaningVi: item.meaningVi || undefined,
+    meaningEn: item.meaningEn ? [item.meaningEn] : [item.meaningVi || item.hanzi],
+    hanViet: item.hanViet,
+    exampleZh: item.exampleZh,
+    exampleVi: item.exampleVi,
+    note: item.note,
+    hsk: 1,
+  }));
+}
+
+export function loadLocalTeacherDecks(): TeacherDeck[] {
+  try {
+    const raw = localStorage.getItem(TEACHER_DECKS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as TeacherDeck[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalTeacherDecks(decks: TeacherDeck[]): void {
+  try {
+    localStorage.setItem(TEACHER_DECKS_STORAGE_KEY, JSON.stringify(decks));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export async function listCloudDecks(userId: string): Promise<TeacherDeck[]> {
+  if (!supabase) return [];
+  const { data: decks, error } = await supabase
+    .from('teacher_decks')
+    .select('*, teacher_deck_items(*)')
+    .eq('owner_id', userId)
+    .order('updated_at', { ascending: false });
+
+  if (error || !decks) return [];
+  return decks.map((d) => ({
+    id: d.id,
+    ownerId: d.owner_id,
+    title: d.title,
+    description: d.description ?? '',
+    lessonNotes: d.lesson_notes ?? '',
+    shareCode: d.share_code,
+    updatedAt: d.updated_at,
+    items: (d.teacher_deck_items ?? [])
+      .sort((a: { position: number }, b: { position: number }) => a.position - b.position)
+      .map((it: Record<string, unknown>) => ({
+        id: String(it.id),
+        hanzi: String(it.hanzi),
+        pinyin: String(it.pinyin),
+        tones: Array.isArray(it.tones) ? (it.tones as ToneNumber[]) : [5],
+        meaningVi: String(it.meaning_vi ?? ''),
+        meaningEn: String(it.meaning_en ?? ''),
+        hanViet: it.han_viet ? String(it.han_viet) : undefined,
+        exampleZh: it.example_zh ? String(it.example_zh) : undefined,
+        exampleVi: it.example_vi ? String(it.example_vi) : undefined,
+        note: it.note ? String(it.note) : undefined,
+      })),
+  }));
+}
+
+export async function upsertCloudDeck(userId: string, deck: TeacherDeck): Promise<boolean> {
+  if (!supabase) return false;
+  const { error: deckErr } = await supabase.from('teacher_decks').upsert(
+    {
+      id: deck.id,
+      owner_id: userId,
+      title: deck.title,
+      description: deck.description,
+      lesson_notes: deck.lessonNotes,
+      share_code: deck.shareCode,
+      is_published: true,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'id' },
+  );
+  if (deckErr) return false;
+
+  await supabase.from('teacher_deck_items').delete().eq('deck_id', deck.id);
+  if (deck.items.length > 0) {
+    const rows = deck.items.map((item, idx) => ({
+      deck_id: deck.id,
+      position: idx,
+      hanzi: item.hanzi,
+      pinyin: item.pinyin,
+      tones: item.tones,
+      meaning_vi: item.meaningVi,
+      meaning_en: item.meaningEn,
+      han_viet: item.hanViet ?? null,
+      example_zh: item.exampleZh ?? null,
+      example_vi: item.exampleVi ?? null,
+      note: item.note ?? null,
+    }));
+    await supabase.from('teacher_deck_items').insert(rows);
+  }
+  return true;
+}
+
+export async function deleteCloudDeck(deckId: string): Promise<void> {
+  if (!supabase) return;
+  await supabase.from('teacher_decks').delete().eq('id', deckId);
+}
+
+export async function fetchDeckByShareCode(shareCode: string): Promise<TeacherDeck | null> {
+  const normalized = shareCode.trim().toUpperCase();
+  const localMatch = loadLocalTeacherDecks().find(
+    (d) => d.shareCode.toUpperCase() === normalized,
+  );
+  if (localMatch) return localMatch;
+
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('teacher_decks')
+    .select('*, teacher_deck_items(*)')
+    .eq('share_code', normalized)
+    .eq('is_published', true)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return {
+    id: data.id,
+    ownerId: data.owner_id,
+    title: data.title,
+    description: data.description ?? '',
+    lessonNotes: data.lesson_notes ?? '',
+    shareCode: data.share_code,
+    updatedAt: data.updated_at,
+    items: (data.teacher_deck_items ?? [])
+      .sort((a: { position: number }, b: { position: number }) => a.position - b.position)
+      .map((it: Record<string, unknown>) => ({
+        id: String(it.id),
+        hanzi: String(it.hanzi),
+        pinyin: String(it.pinyin),
+        tones: Array.isArray(it.tones) ? (it.tones as ToneNumber[]) : [5],
+        meaningVi: String(it.meaning_vi ?? ''),
+        meaningEn: String(it.meaning_en ?? ''),
+        hanViet: it.han_viet ? String(it.han_viet) : undefined,
+        exampleZh: it.example_zh ? String(it.example_zh) : undefined,
+        exampleVi: it.example_vi ? String(it.example_vi) : undefined,
+        note: it.note ? String(it.note) : undefined,
+      })),
+  };
+}

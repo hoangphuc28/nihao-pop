@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Loader2, RefreshCw, VolumeX, X } from 'lucide-react';
 import type { HskLevel, StudyMode, VocabEntry } from './data/types';
-import { loadHskLevel } from './data/vocabLoader';
+import { formatHskLabel, loadHskLevel } from './data/vocabLoader';
 import { getDueVocabIds, type SrsRating } from './engine/srs';
 import {
   loadProgress,
@@ -10,18 +10,39 @@ import {
   saveProgress,
   toggleMastered,
   updatePreferences,
+  updateRoadmap,
   type ProgressState,
+  type RoadmapGoal,
 } from './storage/progressStore';
+import {
+  mergeProgressStates,
+  pullCloudProgress,
+  pushCloudProgress,
+} from './storage/cloudSync';
+import {
+  deckToVocabEntries,
+  deleteCloudDeck,
+  fetchDeckByShareCode,
+  listCloudDecks,
+  loadLocalTeacherDecks,
+  saveLocalTeacherDecks,
+  upsertCloudDeck,
+  type TeacherDeck,
+} from './storage/teacherStore';
+import { supabase } from './lib/supabase';
 import { soundEngine } from './audio/soundEngine';
+import { AuthModal } from './components/AuthModal';
 import { Button25D } from './components/Button25D';
 import { Card25D } from './components/Card25D';
 import { SplashScreen } from './components/SplashScreen';
-import { WorkspaceShell } from './components/WorkspaceShell';
+import { WorkspaceShell, type AuthUserSummary } from './components/WorkspaceShell';
 import { StudyScreen } from './features/study/StudyScreen';
 import { QuizScreen } from './features/quiz/QuizScreen';
 import { TonesScreen } from './features/tones/TonesScreen';
 import { WritingScreen } from './features/writing/WritingScreen';
 import { DictionaryScreen } from './features/dictionary/DictionaryScreen';
+import { RoadmapScreen } from './features/roadmap/RoadmapScreen';
+import { TeacherStudioScreen } from './features/teacher/TeacherStudioScreen';
 import { t } from './i18n';
 
 const SPLASH_SEEN_KEY = 'nihaopop_splash_seen';
@@ -46,7 +67,7 @@ export function App(): React.JSX.Element {
   const [splashDismissed, setSplashDismissed] = useState<boolean>(() => readSplashSeen());
   const [progress, setProgress] = useState<ProgressState>(() => loadProgress());
   const [activeMode, setActiveMode] = useState<StudyMode>('study');
-  const [entries, setEntries] = useState<VocabEntry[]>([]);
+  const [hskEntries, setHskEntries] = useState<VocabEntry[]>([]);
   const [loadingLevel, setLoadingLevel] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<boolean>(false);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
@@ -54,18 +75,129 @@ export function App(): React.JSX.Element {
   const [ttsToastVisible, setTtsToastVisible] = useState<boolean>(false);
   const ttsTimerRef = useRef<number | null>(null);
 
+  // Auth & Cloud sync state
+  const [user, setUser] = useState<AuthUserSummary | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [syncing, setSyncing] = useState<boolean>(false);
+  const syncTimerRef = useRef<number | null>(null);
+
+  // Teacher Decks & Active Custom Deck state
+  const [teacherDecks, setTeacherDecks] = useState<TeacherDeck[]>(() => loadLocalTeacherDecks());
+  const [activeCustomDeck, setActiveCustomDeck] = useState<TeacherDeck | null>(null);
+
   const activeLevel = progress.preferences.activeHskLevel;
   const { lang, sfxEnabled } = progress.preferences;
+
+  const activeEntries = useMemo(
+    () => (activeCustomDeck ? deckToVocabEntries(activeCustomDeck) : hskEntries),
+    [activeCustomDeck, hskEntries],
+  );
 
   // Keep soundEngine synchronized with user preference
   useEffect(() => {
     soundEngine.setEnabled(sfxEnabled);
   }, [sfxEnabled]);
 
-  // Persist progress whenever it changes
+  // Persist progress locally whenever it changes, and debounce push to Supabase when signed in
   useEffect(() => {
     saveProgress(progress);
-  }, [progress]);
+    if (!user) return;
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      setSyncing(true);
+      void pushCloudProgress(user.id, progress, {
+        displayName: user.displayName,
+        avatarUrl: user.avatarUrl,
+      }).finally(() => setSyncing(false));
+    }, 1200);
+  }, [progress, user]);
+
+  // Supabase Auth session listener & initial cloud merge
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+
+    const handleSessionUser = async (
+      rawUser: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null,
+    ) => {
+      if (!active) return;
+      if (!rawUser) {
+        setUser(null);
+        return;
+      }
+      const summary: AuthUserSummary = {
+        id: rawUser.id,
+        email: rawUser.email,
+        displayName:
+          typeof rawUser.user_metadata?.full_name === 'string'
+            ? rawUser.user_metadata.full_name
+            : typeof rawUser.user_metadata?.name === 'string'
+              ? rawUser.user_metadata.name
+              : rawUser.email?.split('@')[0],
+        avatarUrl:
+          typeof rawUser.user_metadata?.avatar_url === 'string'
+            ? rawUser.user_metadata.avatar_url
+            : undefined,
+      };
+      setUser(summary);
+      setAuthModalOpen(false);
+      setSyncing(true);
+
+      const [remoteProgress, cloudDecks] = await Promise.all([
+        pullCloudProgress(rawUser.id),
+        listCloudDecks(rawUser.id),
+      ]);
+
+      if (!active) return;
+      if (remoteProgress) {
+        setProgress((local) => {
+          const merged = mergeProgressStates(local, remoteProgress);
+          saveProgress(merged);
+          return merged;
+        });
+      }
+      if (cloudDecks.length > 0) {
+        setTeacherDecks((localDecks) => {
+          const byId = new Map(localDecks.map((d) => [d.id, d]));
+          for (const cd of cloudDecks) byId.set(cd.id, cd);
+          const merged = Array.from(byId.values());
+          saveLocalTeacherDecks(merged);
+          return merged;
+        });
+      }
+      setSyncing(false);
+    };
+
+    void supabase.auth.getSession().then(({ data }) => {
+      void handleSessionUser(data.session?.user ?? null);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      void handleSessionUser(session?.user ?? null);
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  // Support URL deep-link /?deck=NP-XXXXXX for students joining a teacher deck directly
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('deck');
+    if (!code) return;
+    void fetchDeckByShareCode(code).then((found) => {
+      if (found) {
+        setSplashDismissed(true);
+        writeSplashSeen();
+        setActiveCustomDeck(found);
+        setActiveMode('study');
+      }
+    });
+  }, []);
 
   // Load active HSK level vocabulary
   useEffect(() => {
@@ -80,7 +212,7 @@ export function App(): React.JSX.Element {
     loadHskLevel(activeLevel)
       .then((data) => {
         if (!cancelled) {
-          setEntries(data);
+          setHskEntries(data);
           setLoadingLevel(false);
         }
       })
@@ -96,18 +228,21 @@ export function App(): React.JSX.Element {
     };
   }, [activeLevel, reloadNonce, splashDismissed]);
 
-  // Cleanup toast timeout on unmount
+  // Cleanup timers on unmount
   useEffect(() => {
     return () => {
       if (ttsTimerRef.current !== null) {
         window.clearTimeout(ttsTimerRef.current);
       }
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
     };
   }, []);
 
   const dueCount = useMemo(
-    () => getDueVocabIds(entries, progress.cards).length,
-    [entries, progress.cards],
+    () => getDueVocabIds(activeEntries, progress.cards).length,
+    [activeEntries, progress.cards],
   );
 
   const handleSplashStart = useCallback(() => {
@@ -117,6 +252,7 @@ export function App(): React.JSX.Element {
   }, []);
 
   const handleSelectLevel = useCallback((level: HskLevel) => {
+    setActiveCustomDeck(null);
     setWritingTarget(null);
     setProgress((prev) => updatePreferences(prev, { activeHskLevel: level }));
   }, []);
@@ -157,9 +293,63 @@ export function App(): React.JSX.Element {
     setProgress((prev) => toggleMastered(prev, vocabId));
   }, []);
 
+  const handleUpdateRoadmap = useCallback((patch: Partial<RoadmapGoal>) => {
+    setProgress((prev) => updateRoadmap(prev, patch));
+  }, []);
+
+  const handleJumpToLevel = useCallback((level: HskLevel) => {
+    setActiveCustomDeck(null);
+    setProgress((prev) => updatePreferences(prev, { activeHskLevel: level }));
+    setActiveMode('study');
+  }, []);
+
   const handleJumpToWriting = useCallback((entry: VocabEntry) => {
     setWritingTarget(entry);
     setActiveMode('writing');
+  }, []);
+
+  const handleSaveTeacherDeck = useCallback(
+    (deck: TeacherDeck) => {
+      setTeacherDecks((prev) => {
+        const exists = prev.some((d) => d.id === deck.id);
+        const next = exists ? prev.map((d) => (d.id === deck.id ? deck : d)) : [deck, ...prev];
+        saveLocalTeacherDecks(next);
+        return next;
+      });
+      if (user) {
+        void upsertCloudDeck(user.id, deck);
+      }
+    },
+    [user],
+  );
+
+  const handleDeleteTeacherDeck = useCallback(
+    (deckId: string) => {
+      setTeacherDecks((prev) => {
+        const next = prev.filter((d) => d.id !== deckId);
+        saveLocalTeacherDecks(next);
+        return next;
+      });
+      if (activeCustomDeck?.id === deckId) {
+        setActiveCustomDeck(null);
+      }
+      if (user) {
+        void deleteCloudDeck(deckId);
+      }
+    },
+    [activeCustomDeck, user],
+  );
+
+  const handleStudyTeacherDeck = useCallback((deck: TeacherDeck) => {
+    setActiveCustomDeck(deck);
+    setWritingTarget(null);
+    setActiveMode('study');
+  }, []);
+
+  const handleSignOut = useCallback(() => {
+    if (!supabase) return;
+    void supabase.auth.signOut();
+    setUser(null);
   }, []);
 
   const handleTtsUnavailable = useCallback(() => {
@@ -176,17 +366,32 @@ export function App(): React.JSX.Element {
     return <SplashScreen lang={lang} onStart={handleSplashStart} />;
   }
 
+  const isVocabMode =
+    activeMode === 'study' ||
+    activeMode === 'quiz' ||
+    activeMode === 'tones' ||
+    activeMode === 'writing' ||
+    activeMode === 'dictionary';
+
   return (
     <WorkspaceShell
       activeMode={activeMode}
       activeLevel={activeLevel}
       dueCount={dueCount}
       progress={progress}
+      user={user}
+      syncing={syncing}
+      activeCustomDeckTitle={activeCustomDeck?.title ?? null}
       onSelectMode={setActiveMode}
       onSelectLevel={handleSelectLevel}
       onToggleLang={handleToggleLang}
       onToggleSfx={handleToggleSfx}
+      onOpenAuth={() => setAuthModalOpen(true)}
+      onSignOut={handleSignOut}
+      onExitCustomDeck={() => setActiveCustomDeck(null)}
     >
+      {authModalOpen && <AuthModal lang={lang} onClose={() => setAuthModalOpen(false)} />}
+
       {/* Non-blocking TTS unavailable banner */}
       {ttsToastVisible && (
         <div
@@ -208,16 +413,31 @@ export function App(): React.JSX.Element {
         </div>
       )}
 
-      {loadingLevel ? (
+      {activeMode === 'roadmap' ? (
+        <RoadmapScreen
+          progress={progress}
+          onUpdateRoadmap={handleUpdateRoadmap}
+          onJumpToLevel={handleJumpToLevel}
+        />
+      ) : activeMode === 'teacher' ? (
+        <TeacherStudioScreen
+          lang={lang}
+          decks={teacherDecks}
+          isSignedIn={Boolean(user)}
+          onSaveDeck={handleSaveTeacherDeck}
+          onDeleteDeck={handleDeleteTeacherDeck}
+          onStudyDeck={handleStudyTeacherDeck}
+        />
+      ) : !activeCustomDeck && isVocabMode && loadingLevel ? (
         <div className="min-h-[60vh] flex items-center justify-center p-6">
           <Card25D className="px-8 py-7 flex flex-col items-center gap-3 text-center">
             <Loader2 className="w-8 h-8 text-[#FF7A59] animate-spin" aria-hidden="true" />
             <p className="font-display font-bold text-lg text-slate-700">
-              {t(lang, 'app.loadingLevel', { level: activeLevel })}
+              {t(lang, 'app.loadingLevel', { level: formatHskLabel(activeLevel) })}
             </p>
           </Card25D>
         </div>
-      ) : loadError ? (
+      ) : !activeCustomDeck && isVocabMode && loadError ? (
         <div className="min-h-[60vh] flex items-center justify-center p-6">
           <Card25D className="px-8 py-7 max-w-md flex flex-col items-center gap-4 text-center">
             <AlertCircle className="w-10 h-10 text-[#EF4444]" aria-hidden="true" />
@@ -238,7 +458,7 @@ export function App(): React.JSX.Element {
         <>
           {activeMode === 'study' && (
             <StudyScreen
-              entries={entries}
+              entries={activeEntries}
               progress={progress}
               onRateCard={handleRateCard}
               onJumpToWriting={handleJumpToWriting}
@@ -248,7 +468,7 @@ export function App(): React.JSX.Element {
           )}
           {activeMode === 'quiz' && (
             <QuizScreen
-              entries={entries}
+              entries={activeEntries}
               progress={progress}
               onRecordPractice={handleRecordPractice}
               onTtsUnavailable={handleTtsUnavailable}
@@ -256,7 +476,7 @@ export function App(): React.JSX.Element {
           )}
           {activeMode === 'tones' && (
             <TonesScreen
-              entries={entries}
+              entries={activeEntries}
               progress={progress}
               onRecordPractice={handleRecordPractice}
               onTtsUnavailable={handleTtsUnavailable}
@@ -264,7 +484,7 @@ export function App(): React.JSX.Element {
           )}
           {activeMode === 'writing' && (
             <WritingScreen
-              entries={entries}
+              entries={activeEntries}
               initialEntry={writingTarget}
               progress={progress}
               onRecordPractice={handleRecordPractice}
@@ -274,7 +494,7 @@ export function App(): React.JSX.Element {
           {activeMode === 'dictionary' && (
             <DictionaryScreen
               activeLevel={activeLevel}
-              entries={entries}
+              entries={activeEntries}
               progress={progress}
               onToggleMastered={handleToggleMastered}
               onJumpToWriting={handleJumpToWriting}
