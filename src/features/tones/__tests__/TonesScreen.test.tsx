@@ -94,7 +94,7 @@ describe('TonesScreen', () => {
     expect(switcher).toBeInTheDocument();
 
     const trainerTab = screen.getByRole('button', { name: /Luyện thanh điệu/i });
-    const listeningTab = screen.getByRole('button', { name: /Nghe & chọn thanh điệu/i });
+    const listeningTab = screen.getByRole('button', { name: /Nghe & chọn chữ/i });
     expect(trainerTab).toHaveAttribute('aria-pressed', 'true');
     expect(listeningTab).toHaveAttribute('aria-pressed', 'false');
   });
@@ -204,7 +204,7 @@ describe('TonesScreen', () => {
       />,
     );
 
-    const listeningTab = screen.getByRole('button', { name: /Nghe & chọn thanh điệu/i });
+    const listeningTab = screen.getByRole('button', { name: /Nghe & chọn chữ/i });
     await user.click(listeningTab);
     expect(listeningTab).toHaveAttribute('aria-pressed', 'true');
 

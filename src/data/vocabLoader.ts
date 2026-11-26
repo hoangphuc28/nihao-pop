@@ -1,6 +1,17 @@
 import type { HskLevel, Lang, VocabEntry } from './types';
 
-const HSK_LEVELS: readonly HskLevel[] = [1, 2, 3, 4, 5, 6];
+export const ALL_HSK_LEVELS: readonly HskLevel[] = [1, 2, 3, 4, 5, 6, 7];
+
+export function formatHskLabel(level: HskLevel): string {
+  return level === 7 ? 'HSK 7–9' : `HSK ${level}`;
+}
+
+export function hasMeaningForLang(entry: VocabEntry, lang: Lang): boolean {
+  if (lang === 'vi') {
+    return Boolean(entry.meaningVi && entry.meaningVi.trim().length > 0);
+  }
+  return Array.isArray(entry.meaningEn) && entry.meaningEn.some((m) => m.trim().length > 0);
+}
 
 const levelCache = new Map<HskLevel, VocabEntry[]>();
 const inflightCache = new Map<HskLevel, Promise<VocabEntry[]>>();
@@ -19,25 +30,26 @@ export async function loadHskLevel(level: HskLevel): Promise<VocabEntry[]> {
   const request = (async () => {
     const res = await fetch(`/data/hsk-${level}.json`);
     if (!res.ok) {
-      throw new Error(`Failed to load HSK ${level} vocabulary (HTTP ${res.status})`);
+      throw new Error(`Failed to load HSK level ${level}: HTTP ${res.status}`);
     }
     const data = (await res.json()) as VocabEntry[];
-    levelCache.set(level, data);
+    if (inflightCache.get(level) === request) {
+      levelCache.set(level, data);
+    }
     return data;
-  })();
+  })().finally(() => {
+    if (inflightCache.get(level) === request) {
+      inflightCache.delete(level);
+    }
+  });
 
   inflightCache.set(level, request);
-
-  try {
-    return await request;
-  } finally {
-    inflightCache.delete(level);
-  }
+  return request;
 }
 
 export async function loadAllHskLevels(): Promise<VocabEntry[]> {
-  const batches = await Promise.all(HSK_LEVELS.map((lvl) => loadHskLevel(lvl)));
-  return batches.flat();
+  const chunks = await Promise.all(ALL_HSK_LEVELS.map((lvl) => loadHskLevel(lvl)));
+  return chunks.flat();
 }
 
 export function getDisplayMeaning(entry: VocabEntry, lang: Lang): string {
@@ -46,12 +58,20 @@ export function getDisplayMeaning(entry: VocabEntry, lang: Lang): string {
     if (vi) {
       return vi;
     }
-    const fallback = entry.meaningEn.slice(0, 2).join('; ').trim();
-    return fallback || entry.hanzi;
+    const enFallback = (entry.meaningEn ?? [])
+      .map((m) => m.trim())
+      .filter(Boolean)
+      .slice(0, 2)
+      .join('; ');
+    return enFallback || entry.hanzi;
   }
 
-  const en = entry.meaningEn.slice(0, 3).join('; ').trim();
-  return en || entry.hanzi;
+  const en = (entry.meaningEn ?? [])
+    .map((m) => m.trim())
+    .filter(Boolean)
+    .slice(0, 3)
+    .join('; ');
+  return en || entry.meaningVi?.trim() || entry.hanzi;
 }
 
 export function clearVocabCache(): void {

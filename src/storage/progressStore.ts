@@ -21,6 +21,19 @@ export interface UserPreferences {
   dailyGoal: number;
 }
 
+export interface RoadmapGoal {
+  targetHsk: HskLevel;
+  dailyNewWords: number;
+  targetDate: string | null;
+}
+
+export interface DailyActivityRecord {
+  date: string;
+  reviewed: number;
+  correct: number;
+  xp: number;
+}
+
 export interface ProgressState {
   cards: Record<string, WordProgress>;
   dailyStreak: number;
@@ -28,6 +41,8 @@ export interface ProgressState {
   todayReviewed: number;
   totalXp: number;
   preferences: UserPreferences;
+  roadmap?: RoadmapGoal;
+  dailyHistory?: Record<string, DailyActivityRecord>;
 }
 
 const SRS_XP: Record<SrsRating, number> = {
@@ -45,7 +60,15 @@ function isNonNegativeFinite(value: unknown): value is number {
 }
 
 function isHskLevel(value: unknown): value is HskLevel {
-  return value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6;
+  return (
+    value === 1 ||
+    value === 2 ||
+    value === 3 ||
+    value === 4 ||
+    value === 5 ||
+    value === 6 ||
+    value === 7
+  );
 }
 
 function isWordStatus(value: unknown): value is WordStatus {
@@ -142,6 +165,65 @@ function sanitizePreferences(raw: unknown, defaults: UserPreferences): UserPrefe
   };
 }
 
+function appendDailyHistory(
+  history: Record<string, DailyActivityRecord> | undefined,
+  date: string,
+  correct: boolean,
+  xpDelta: number,
+): Record<string, DailyActivityRecord> {
+  const prev = history?.[date] ?? { date, reviewed: 0, correct: 0, xp: 0 };
+  const next: Record<string, DailyActivityRecord> = {
+    ...(history ?? {}),
+    [date]: {
+      date,
+      reviewed: prev.reviewed + 1,
+      correct: prev.correct + (correct ? 1 : 0),
+      xp: prev.xp + xpDelta,
+    },
+  };
+  // Keep latest 30 days
+  const keys = Object.keys(next).sort();
+  if (keys.length > 30) {
+    for (const oldKey of keys.slice(0, keys.length - 30)) {
+      delete next[oldKey];
+    }
+  }
+  return next;
+}
+
+function sanitizeRoadmap(raw: unknown): RoadmapGoal {
+  if (!isPlainObject(raw)) {
+    return { targetHsk: 3, dailyNewWords: 20, targetDate: null };
+  }
+  return {
+    targetHsk: isHskLevel(raw.targetHsk) ? raw.targetHsk : 3,
+    dailyNewWords:
+      typeof raw.dailyNewWords === 'number' &&
+      Number.isFinite(raw.dailyNewWords) &&
+      raw.dailyNewWords >= 5 &&
+      raw.dailyNewWords <= 100
+        ? Math.floor(raw.dailyNewWords)
+        : 20,
+    targetDate:
+      typeof raw.targetDate === 'string' && raw.targetDate.length > 0 ? raw.targetDate : null,
+  };
+}
+
+function sanitizeDailyHistory(raw: unknown): Record<string, DailyActivityRecord> {
+  if (!isPlainObject(raw)) return {};
+  const result: Record<string, DailyActivityRecord> = {};
+  for (const [date, item] of Object.entries(raw)) {
+    if (!isPlainObject(item)) continue;
+    result[date] = {
+      date,
+      reviewed: isNonNegativeFinite(item.reviewed) ? Math.floor(item.reviewed) : 0,
+      correct: isNonNegativeFinite(item.correct) ? Math.floor(item.correct) : 0,
+      xp: isNonNegativeFinite(item.xp) ? Math.floor(item.xp) : 0,
+    };
+  }
+  return result;
+}
+
 export function createDefaultProgress(): ProgressState {
   return {
     cards: {},
@@ -158,6 +240,12 @@ export function createDefaultProgress(): ProgressState {
       activeHskLevel: 1,
       dailyGoal: 20,
     },
+    roadmap: {
+      targetHsk: 3,
+      dailyNewWords: 20,
+      targetDate: null,
+    },
+    dailyHistory: {},
   };
 }
 
@@ -199,6 +287,8 @@ export function loadProgress(): ProgressState {
         : defaults.todayReviewed,
       totalXp: isNonNegativeFinite(parsed.totalXp) ? Math.floor(parsed.totalXp) : defaults.totalXp,
       preferences: sanitizePreferences(parsed.preferences, defaults.preferences),
+      roadmap: sanitizeRoadmap(parsed.roadmap),
+      dailyHistory: sanitizeDailyHistory(parsed.dailyHistory),
     };
   } catch {
     return defaults;
@@ -221,11 +311,14 @@ export function recordSrsReview(
 ): ProgressState {
   const updatedCard = reviewCard(state.cards[vocabId], rating, now);
   const dayStats = applyStudyDayStats(state, now);
+  const xpEarned = SRS_XP[rating];
+  const today = toLocalDateString(now);
 
   return {
     ...state,
     ...dayStats,
-    totalXp: state.totalXp + SRS_XP[rating],
+    totalXp: state.totalXp + xpEarned,
+    dailyHistory: appendDailyHistory(state.dailyHistory, today, rating !== 'again', xpEarned),
     cards: {
       ...state.cards,
       [vocabId]: updatedCard,
@@ -263,11 +356,13 @@ export function recordPracticeActivity(
         };
 
   const dayStats = applyStudyDayStats(state, now);
+  const today = toLocalDateString(now);
 
   return {
     ...state,
     ...dayStats,
     totalXp: state.totalXp + xpDelta,
+    dailyHistory: appendDailyHistory(state.dailyHistory, today, correct, xpDelta),
     cards: {
       ...state.cards,
       [vocabId]: nextCard,
@@ -320,6 +415,24 @@ export function updatePreferences(
     ...state,
     preferences: {
       ...state.preferences,
+      ...patch,
+    },
+  };
+}
+
+export function updateRoadmap(
+  state: ProgressState,
+  patch: Partial<RoadmapGoal>,
+): ProgressState {
+  const current: RoadmapGoal = state.roadmap ?? {
+    targetHsk: 3,
+    dailyNewWords: 20,
+    targetDate: null,
+  };
+  return {
+    ...state,
+    roadmap: {
+      ...current,
       ...patch,
     },
   };

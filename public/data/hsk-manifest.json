@@ -1,29 +1,41 @@
 {
+  "standard": "hsk-3.0",
   "levels": {
     "1": {
-      "count": 150,
-      "file": "/data/hsk-1.json"
+      "count": 506,
+      "file": "/data/hsk-1.json",
+      "label": "HSK 1"
     },
     "2": {
-      "count": 147,
-      "file": "/data/hsk-2.json"
+      "count": 750,
+      "file": "/data/hsk-2.json",
+      "label": "HSK 2"
     },
     "3": {
-      "count": 298,
-      "file": "/data/hsk-3.json"
+      "count": 953,
+      "file": "/data/hsk-3.json",
+      "label": "HSK 3"
     },
     "4": {
-      "count": 598,
-      "file": "/data/hsk-4.json"
+      "count": 972,
+      "file": "/data/hsk-4.json",
+      "label": "HSK 4"
     },
     "5": {
-      "count": 1298,
-      "file": "/data/hsk-5.json"
+      "count": 1059,
+      "file": "/data/hsk-5.json",
+      "label": "HSK 5"
     },
     "6": {
-      "count": 2500,
-      "file": "/data/hsk-6.json"
+      "count": 1123,
+      "file": "/data/hsk-6.json",
+      "label": "HSK 6"
+    },
+    "7": {
+      "count": 5606,
+      "file": "/data/hsk-7.json",
+      "label": "HSK 7–9"
     }
   },
-  "totalWords": 4991
+  "totalWords": 10969
 }

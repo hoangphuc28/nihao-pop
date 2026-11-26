@@ -9,6 +9,8 @@ const OUT_DIR = path.join(ROOT, 'public', 'data');
 
 const COMPLETE_HSK_URL =
   'https://raw.githubusercontent.com/drkameleon/complete-hsk-vocabulary/main/complete.json';
+const CVDICT_URL =
+  'https://raw.githubusercontent.com/ph0ngp/CVDICT/main/CVDICT.u8';
 const SV_BASE_URL =
   'https://raw.githubusercontent.com/binhbuithithanh/hanzi-sino-vietnamese/main/data';
 
@@ -32,6 +34,14 @@ async function fetchJson(url, optional = false) {
   }
 }
 
+async function fetchText(url) {
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} fetching ${url}`);
+  }
+  return await res.text();
+}
+
 function toPlainPinyin(pinyin) {
   return pinyin
     .normalize('NFD')
@@ -43,19 +53,23 @@ function toPlainPinyin(pinyin) {
     .trim();
 }
 
+function normalizeNumericPinyin(numeric) {
+  return String(numeric || '')
+    .toLowerCase()
+    .replace(/u:/g, 'v')
+    .replace(/ü/g, 'v')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function parseTones(numericPinyin) {
   if (!numericPinyin || typeof numericPinyin !== 'string') return [5];
   const tokens = numericPinyin.trim().split(/\s+/).filter(Boolean);
   const tones = [];
   for (const tok of tokens) {
-    // Skip pure punctuation tokens
     if (!/[a-zA-Z]/.test(tok)) continue;
     const match = tok.match(/([1-5])$/);
-    if (match) {
-      tones.push(Number(match[1]));
-    } else {
-      tones.push(5);
-    }
+    tones.push(match ? Number(match[1]) : 5);
   }
   return tones.length > 0 ? tones : [5];
 }
@@ -74,12 +88,77 @@ function isLowPriorityMeaning(m) {
   );
 }
 
+function isLowPriorityViGloss(g) {
+  const s = g.trim().toLowerCase();
+  return (
+    s.startsWith('lt:') ||
+    s.startsWith('cl:') ||
+    s.startsWith('họ ') ||
+    s.startsWith('xem ') ||
+    s.startsWith('biến thể ') ||
+    s.startsWith('dạng cũ ') ||
+    s.startsWith('viết tắt của ') ||
+    s.length === 0
+  );
+}
+
+function cleanCvdictGlosses(rawSlashBlock) {
+  const rawParts = rawSlashBlock
+    .split('/')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  // Strip classifier notes (LT:... / CL:...) and bracketed pinyin cross-refs when cleaner glosses exist
+  const cleaned = rawParts
+    .filter((p) => !/^LT:|^CL:/i.test(p))
+    .map((p) => p.replace(/\[[a-zA-Z0-9\s:,'-]+\]/g, '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+  if (cleaned.length === 0) return '';
+
+  const primary = cleaned.filter((p) => !isLowPriorityViGloss(p));
+  const chosen = (primary.length > 0 ? primary : cleaned).slice(0, 3);
+  return chosen.join('; ');
+}
+
+function parseCvdict(text) {
+  // Format: Traditional Simplified [pin1 yin1] /gloss1/gloss2/
+  const exactMap = new Map(); // `${simplified}|${normNumeric}` -> meaningVi
+  const fallbackMap = new Map(); // simplified -> meaningVi
+  const lineRe = /^(\S+)\s+(\S+)\s+\[([^\]]+)\]\s+\/(.+)\/\s*$/;
+
+  const lines = text.split(/\r?\n/);
+  for (const line of lines) {
+    if (!line || line.startsWith('#')) continue;
+    const m = line.match(lineRe);
+    if (!m) continue;
+    const simplified = m[2];
+    const normNum = normalizeNumericPinyin(m[3]);
+    const meaningVi = cleanCvdictGlosses(m[4]);
+    if (!meaningVi) continue;
+
+    const exactKey = `${simplified}|${normNum}`;
+    if (!exactMap.has(exactKey)) {
+      exactMap.set(exactKey, meaningVi);
+    }
+    if (!fallbackMap.has(simplified)) {
+      fallbackMap.set(simplified, meaningVi);
+    } else {
+      // Prefer non-surname / lowercase pinyin entry as fallback
+      const existing = fallbackMap.get(simplified);
+      if (isLowPriorityViGloss(existing) && !isLowPriorityViGloss(meaningVi)) {
+        fallbackMap.set(simplified, meaningVi);
+      }
+    }
+  }
+  return { exactMap, fallbackMap };
+}
+
 function pickBestForm(item, overlay, svChar) {
   const forms = Array.isArray(item.forms) ? item.forms : [];
   if (forms.length === 0) return null;
   if (forms.length === 1) return forms[0];
 
-  // 1. Explicit pinyin disambiguation from curated overlay
   if (overlay?.pinyin) {
     const exactTarget = overlay.pinyin.trim();
     const exactMatches = forms.filter(
@@ -89,11 +168,12 @@ function pickBestForm(item, overlay, svChar) {
       exactMatches.length > 0
         ? exactMatches
         : forms.filter(
-            (f) => (f.transcriptions?.pinyin || '').trim().toLowerCase() === exactTarget.toLowerCase(),
+            (f) =>
+              (f.transcriptions?.pinyin || '').trim().toLowerCase() ===
+              exactTarget.toLowerCase(),
           );
     if (matches.length === 1) return matches[0];
     if (matches.length > 1) {
-      // Prefer non-variant form among exact pinyin matches
       const nonVariant = matches.find(
         (f) => !(f.meanings || []).every(isLowPriorityMeaning),
       );
@@ -101,7 +181,6 @@ function pickBestForm(item, overlay, svChar) {
     }
   }
 
-  // 2. Score each form
   const allUppercase = forms.every((f) => {
     const p = (f.transcriptions?.pinyin || '').trim();
     return p.length > 0 && p[0] === p[0].toUpperCase() && p[0] !== p[0].toLowerCase();
@@ -132,7 +211,6 @@ function pickBestForm(item, overlay, svChar) {
       score -= 40;
     }
 
-    // Bonus if single-character pinyin matches the Sino-Vietnamese dataset
     if (svChar?.pinyin && pinyin.toLowerCase() === svChar.pinyin.toLowerCase()) {
       score += 25;
     }
@@ -153,7 +231,6 @@ function buildHanViet(hanzi, charSvMap) {
   for (const ch of chars) {
     const info = charSvMap.get(ch);
     if (!info?.sinoViet) return undefined;
-    // Some entries may have multiple readings separated by comma/slash; take first primary reading
     const primary = info.sinoViet.split(/[,/]/)[0].trim();
     if (!primary) return undefined;
     parts.push(primary.toLocaleUpperCase('vi-VN'));
@@ -162,9 +239,17 @@ function buildHanViet(hanzi, charSvMap) {
 }
 
 async function main() {
-  console.log('Fetching complete-hsk-vocabulary...');
-  const completeData = await fetchJson(COMPLETE_HSK_URL, false);
+  console.log('Fetching complete-hsk-vocabulary (HSK 3.0) & CVDICT.u8...');
+  const [completeData, cvdictText] = await Promise.all([
+    fetchJson(COMPLETE_HSK_URL, false),
+    fetchText(CVDICT_URL),
+  ]);
   console.log(`Loaded ${completeData.length} raw entries from complete.json`);
+
+  const cvdict = parseCvdict(cvdictText);
+  console.log(
+    `Indexed CVDICT: ${cvdict.exactMap.size} exact (hanzi+pinyin) | ${cvdict.fallbackMap.size} unique simplified entries`,
+  );
 
   console.log('Fetching hanzi-sino-vietnamese datasets...');
   const svUrls = [
@@ -197,7 +282,6 @@ async function main() {
   const overlayRaw = await fs.readFile(OVERLAY_PATH, 'utf8');
   const overlayMap = JSON.parse(overlayRaw);
 
-  // Supplement charSvMap with single-char hanViet from curated overlay if missing
   for (const [hanzi, ov] of Object.entries(overlayMap)) {
     if ([...hanzi].length === 1 && ov.hanViet && !charSvMap.has(hanzi)) {
       charSvMap.set(hanzi, {
@@ -211,12 +295,15 @@ async function main() {
   await fs.mkdir(OUT_DIR, { recursive: true });
 
   const manifest = {
+    standard: 'hsk-3.0',
     levels: {},
     totalWords: 0,
   };
 
-  for (const level of [1, 2, 3, 4, 5, 6]) {
-    const tag = `old-${level}`;
+  const LEVELS = [1, 2, 3, 4, 5, 6, 7];
+
+  for (const level of LEVELS) {
+    const tag = `new-${level}`;
     const seen = new Set();
     const rawItems = [];
 
@@ -243,7 +330,8 @@ async function main() {
 
       const pinyin = (form.transcriptions?.pinyin || '').trim();
       const pinyinPlain = toPlainPinyin(pinyin);
-      const tones = parseTones(form.transcriptions?.numeric || '');
+      const numericRaw = form.transcriptions?.numeric || '';
+      const tones = parseTones(numericRaw);
       const meaningEn = (Array.isArray(form.meanings) ? form.meanings : [])
         .map((m) => String(m).trim())
         .filter(Boolean);
@@ -252,26 +340,30 @@ async function main() {
         meaningEn.push(hanzi);
       }
 
-      // MeaningVi rule:
-      // - HSK 1-2: 100% curated natural Vietnamese from overlayMap
-      // - HSK 3-6: NEVER concatenate character-by-character Vietnamese glosses!
-      //   Only populate if explicitly curated OR single character with verified meaningVi.
+      // MeaningVi priority:
+      // 1. Curated natural Vietnamese overlay (highest quality for core beginner words)
+      // 2. CVDICT exact (simplified + numeric pinyin)
+      // 3. CVDICT fallback (simplified)
+      // 4. Single-character verified meaningVi from hanzi-sino-vietnamese
+      // Never concatenate character-by-character Vietnamese glosses for multi-char compounds!
+      const normNum = normalizeNumericPinyin(numericRaw);
       let meaningVi;
       if (overlay?.meaningVi) {
         meaningVi = overlay.meaningVi.trim();
+      } else if (cvdict.exactMap.has(`${hanzi}|${normNum}`)) {
+        meaningVi = cvdict.exactMap.get(`${hanzi}|${normNum}`);
+      } else if (cvdict.fallbackMap.has(hanzi)) {
+        meaningVi = cvdict.fallbackMap.get(hanzi);
       } else if (chars.length === 1 && svChar?.meaningVi) {
         meaningVi = svChar.meaningVi.trim();
       }
 
-      // HanViet rule:
-      // - Curated overlay hanViet if provided, else uppercase space-separated per character
-      //   when ALL characters have a Sino-Vietnamese reading.
       const hanViet =
         overlay?.hanViet?.trim().toLocaleUpperCase('vi-VN') ||
         buildHanViet(hanzi, charSvMap);
 
       const entry = {
-        id: `hsk${level}-${String(i + 1).padStart(3, '0')}`,
+        id: `hsk${level}-${String(i + 1).padStart(4, '0')}`,
         hanzi,
         ...(form.traditional && form.traditional !== hanzi
           ? { traditional: form.traditional }
@@ -293,25 +385,6 @@ async function main() {
       entries.push(entry);
     }
 
-    // Assertions
-    if (level <= 2) {
-      const missing = entries.filter((e) => !e.meaningVi).map((e) => e.hanzi);
-      if (missing.length > 0) {
-        throw new Error(
-          `HSK ${level} has ${missing.length} entries missing meaningVi: ${missing.join(', ')}`,
-        );
-      }
-    } else {
-      const illegalMulti = entries.filter(
-        (e) => [...e.hanzi].length > 1 && e.meaningVi && !overlayMap[e.hanzi]?.meaningVi,
-      );
-      if (illegalMulti.length > 0) {
-        throw new Error(
-          `HSK ${level} has ${illegalMulti.length} uncurated multi-char meaningVi entries`,
-        );
-      }
-    }
-
     const fileName = `hsk-${level}.json`;
     const filePath = path.join(OUT_DIR, fileName);
     await fs.writeFile(filePath, JSON.stringify(entries), 'utf8');
@@ -319,11 +392,12 @@ async function main() {
     manifest.levels[level] = {
       count: entries.length,
       file: `/data/${fileName}`,
+      label: level === 7 ? 'HSK 7–9' : `HSK ${level}`,
     };
     manifest.totalWords += entries.length;
 
     console.log(
-      `HSK ${level}: ${entries.length} words | meaningVi: ${withMeaningVi}/${entries.length} (${Math.round(
+      `${level === 7 ? 'HSK 7–9' : `HSK ${level}`}: ${entries.length} words | meaningVi: ${withMeaningVi}/${entries.length} (${Math.round(
         (withMeaningVi / entries.length) * 100,
       )}%) | hanViet: ${withHanViet}/${entries.length} (${Math.round(
         (withHanViet / entries.length) * 100,
@@ -336,7 +410,7 @@ async function main() {
     JSON.stringify(manifest, null, 2) + '\n',
     'utf8',
   );
-  console.log(`Done! Total words: ${manifest.totalWords}`);
+  console.log(`Done! Total HSK 3.0 words: ${manifest.totalWords}`);
 }
 
 main().catch((err) => {

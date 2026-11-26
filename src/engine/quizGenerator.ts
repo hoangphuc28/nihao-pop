@@ -1,5 +1,5 @@
 import type { Lang, VocabEntry } from '../data/types';
-import { getDisplayMeaning } from '../data/vocabLoader';
+import { getDisplayMeaning, hasMeaningForLang } from '../data/vocabLoader';
 import { isDue, type WordProgress } from './srs';
 
 export type QuizKind = 'hanzi-to-meaning' | 'meaning-to-hanzi' | 'pinyin-to-hanzi';
@@ -138,13 +138,19 @@ export function generateQuizQuestions(
   cards: Record<string, WordProgress>,
   count: number = 10,
   rng: () => number = Math.random,
+  lang: Lang = 'vi',
 ): QuizQuestion[] {
   const safeCount = Math.floor(count);
   if (entries.length === 0 || safeCount <= 0) {
     return [];
   }
 
-  const uniqueEntries = deduplicateById(entries);
+  const allUnique = deduplicateById(entries);
+  // Lock language consistency in Vietnamese mode: never mix VI and EN options in the same question
+  const viOnly = lang === 'vi' ? allUnique.filter((e) => hasMeaningForLang(e, 'vi')) : allUnique;
+  const uniqueEntries =
+    lang === 'vi' && viOnly.length >= Math.min(4, allUnique.length) ? viOnly : allUnique;
+
   const priorityPool: VocabEntry[] = [];
   const otherPool: VocabEntry[] = [];
 
@@ -182,7 +188,14 @@ export function generateMatchBoard(
     return [];
   }
 
-  const shuffled = shuffle(deduplicateById(entries), rng);
+  const allUnique = deduplicateById(entries);
+  const viOnly = lang === 'vi' ? allUnique.filter((e) => hasMeaningForLang(e, 'vi')) : allUnique;
+  const eligible =
+    lang === 'vi' && viOnly.length >= Math.min(safePairCount, allUnique.length)
+      ? viOnly
+      : allUnique;
+
+  const shuffled = shuffle(eligible, rng);
   const selected: VocabEntry[] = [];
   const usedHanzi = new Set<string>();
   const usedMeanings = new Set<string>();

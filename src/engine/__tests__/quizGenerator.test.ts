@@ -272,6 +272,32 @@ describe('generateQuizQuestions', () => {
     }
     expect(checkedPinyinQuestions).toBeGreaterThan(0);
   });
+
+  it('never mixes Vietnamese and English options when lang is vi', () => {
+    const mixed: VocabEntry[] = [
+      { id: 'v1', hanzi: '小心', pinyin: 'xiǎo xīn', pinyinPlain: 'xiao xin', tones: [3, 1], meaningEn: ['to be careful'], meaningVi: 'cẩn thận', hsk: 3 },
+      { id: 'v2', hanzi: '机会', pinyin: 'jī huì', pinyinPlain: 'ji hui', tones: [1, 4], meaningEn: ['opportunity'], meaningVi: 'cơ hội', hsk: 3 },
+      { id: 'v3', hanzi: '文化', pinyin: 'wén huà', pinyinPlain: 'wen hua', tones: [2, 4], meaningEn: ['culture'], meaningVi: 'văn hóa', hsk: 3 },
+      { id: 'v4', hanzi: '学习', pinyin: 'xué xí', pinyinPlain: 'xue xi', tones: [2, 2], meaningEn: ['to study'], meaningVi: 'học tập', hsk: 3 },
+      { id: 'e1', hanzi: '罕见', pinyin: 'hǎn jiàn', pinyinPlain: 'han jian', tones: [3, 4], meaningEn: ['rare'], hsk: 6 },
+      { id: 'e2', hanzi: '特殊', pinyin: 'tè shū', pinyinPlain: 'te shu', tones: [4, 1], meaningEn: ['special'], hsk: 6 },
+    ];
+
+    const questions = generateQuizQuestions(mixed, {}, 10, () => 0.42, 'vi');
+    expect(questions.length).toBeGreaterThan(0);
+    for (const q of questions) {
+      expect(q.entry.meaningVi).toBeTruthy();
+      for (const opt of q.options) {
+        expect(opt.meaningVi).toBeTruthy();
+      }
+    }
+
+    const tiles = generateMatchBoard(mixed, 'vi', 4, () => 0.42);
+    expect(tiles).toHaveLength(8);
+    for (const tile of tiles) {
+      expect(['v1', 'v2', 'v3', 'v4']).toContain(tile.vocabId);
+    }
+  });
 });
 
 describe('generateMatchBoard', () => {

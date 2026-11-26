@@ -1,28 +1,45 @@
-export type HskLevel = 1 | 2 | 3 | 4 | 5 | 6;
+export type HskLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
-export type StudyMode = 'study' | 'quiz' | 'tones' | 'writing' | 'dictionary';
+export type StudyMode =
+  | 'study'
+  | 'quiz'
+  | 'tones'
+  | 'writing'
+  | 'dictionary'
+  | 'roadmap'
+  | 'teacher';
 
 export type ToneNumber = 1 | 2 | 3 | 4 | 5;
 
 export type Lang = 'vi' | 'en';
 
 export interface VocabEntry {
-  id: string;              // e.g. "hsk1-001"
-  hanzi: string;           // Simplified Chinese, e.g. "你好"
-  traditional?: string;    // Traditional variant if different
-  pinyin: string;          // Marked Pinyin, e.g. "nǐ hǎo"
-  pinyinPlain: string;     // Searchable ascii without tone marks, e.g. "ni hao"
-  tones: ToneNumber[];     // Per-syllable tone 1..5, e.g. [3, 3]
-  meaningEn: string[];     // English glosses
-  meaningVi?: string;      // Natural Vietnamese meaning (100% on HSK 1-2, verified single chars on 3-6)
-  hanViet?: string;        // Sino-Vietnamese reading, e.g. "NHĨ HẢO"
-  radical?: string;        // Primary radical
-  pos?: string[];          // Parts of speech
+  id: string;
+  hanzi: string;
+  traditional?: string;
+  pinyin: string;
+  pinyinPlain: string;
+  tones: ToneNumber[];
+  meaningEn: string[];
+  meaningVi?: string;
+  hanViet?: string;
+  radical?: string;
+  pos?: string[];
   hsk: HskLevel;
   freq?: number;
+  exampleZh?: string;
+  exampleVi?: string;
+  note?: string;
+}
+
+export interface HskManifestLevel {
+  count: number;
+  file: string;
+  label?: string;
 }
 
 export interface HskManifest {
-  levels: Record<HskLevel, { count: number; file: string }>;
+  standard?: 'hsk-3.0' | 'hsk-2.0';
+  levels: Record<HskLevel, HskManifestLevel>;
   totalWords: number;
 }

@@ -76,7 +76,7 @@ export function QuizScreen({
 
   // --- Quick Quiz State ---
   const [questions, setQuestions] = useState<QuizQuestion[]>(() =>
-    generateQuizQuestions(entries, progress.cards, QUICK_QUIZ_COUNT),
+    generateQuizQuestions(entries, progress.cards, QUICK_QUIZ_COUNT, Math.random, lang),
   );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -117,14 +117,14 @@ export function QuizScreen({
 
   const startNewQuickRound = useCallback(() => {
     clearTimers();
-    setQuestions(generateQuizQuestions(entries, progress.cards, QUICK_QUIZ_COUNT));
+    setQuestions(generateQuizQuestions(entries, progress.cards, QUICK_QUIZ_COUNT, Math.random, lang));
     setCurrentIndex(0);
     setSelectedIndex(null);
     setCombo(0);
     setCorrectCount(0);
     setXpEarned(0);
     setIsQuizComplete(false);
-  }, [clearTimers, entries, progress.cards]);
+  }, [clearTimers, entries, progress.cards, lang]);
 
   const startNewMatchRound = useCallback(() => {
     clearTimers();
@@ -145,13 +145,14 @@ export function QuizScreen({
     }
   }, [entriesSignature, startNewQuickRound, startNewMatchRound]);
 
-  // Refresh Pop Match meaning tiles when UI language switches
+  // Refresh both Quick Quiz and Pop Match when UI language switches
   useEffect(() => {
     if (prevLangRef.current !== lang) {
       prevLangRef.current = lang;
+      startNewQuickRound();
       startNewMatchRound();
     }
-  }, [lang, startNewMatchRound]);
+  }, [lang, startNewQuickRound, startNewMatchRound]);
 
   // Gentle elapsed timer for Pop Match
   useEffect(() => {

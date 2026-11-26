@@ -60,7 +60,7 @@ describe('vocabLoader', () => {
     expect(fetchMock).toHaveBeenCalledWith('/data/hsk-1.json');
   });
 
-  it('loadAllHskLevels() loads levels 1-6 and concatenates them in order', async () => {
+  it('loadAllHskLevels() loads levels 1-7 (HSK 3.0) and concatenates them in order', async () => {
     const fetchMock = vi.fn().mockImplementation(async (url: string) => {
       const match = url.match(/\/data\/hsk-(\d)\.json$/);
       const lvl = Number(match?.[1]) as HskLevel;
@@ -77,7 +77,7 @@ describe('vocabLoader', () => {
 
     const all = await loadAllHskLevels();
 
-    expect(all.map((e) => e.hsk)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(all.map((e) => e.hsk)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(all.map((e) => e.id)).toEqual([
       'hsk1-001',
       'hsk2-001',
@@ -85,8 +85,9 @@ describe('vocabLoader', () => {
       'hsk4-001',
       'hsk5-001',
       'hsk6-001',
+      'hsk7-001',
     ]);
-    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(fetchMock).toHaveBeenCalledTimes(7);
   });
 
   it('getDisplayMeaning(entry, "vi") returns meaningVi when present and falls back cleanly to meaningEn for HSK 3-6 compounds without meaningVi', () => {
