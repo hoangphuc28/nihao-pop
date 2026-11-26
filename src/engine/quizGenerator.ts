@@ -1,0 +1,211 @@
+import type { Lang, VocabEntry } from '../data/types';
+import { getDisplayMeaning } from '../data/vocabLoader';
+import { isDue, type WordProgress } from './srs';
+
+export type QuizKind = 'hanzi-to-meaning' | 'meaning-to-hanzi' | 'pinyin-to-hanzi';
+
+export interface QuizQuestion {
+  entry: VocabEntry;
+  kind: QuizKind;
+  options: VocabEntry[];
+  correctIndex: number;
+}
+
+export interface MatchTile {
+  tileId: string;
+  vocabId: string;
+  side: 'hanzi' | 'meaning';
+  label: string;
+  sublabel?: string;
+}
+
+const QUIZ_KINDS: readonly QuizKind[] = [
+  'hanzi-to-meaning',
+  'meaning-to-hanzi',
+  'pinyin-to-hanzi',
+];
+
+function shuffle<T>(items: readonly T[], rng: () => number): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+function normalizeText(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function isPriorityWord(card: WordProgress | undefined): boolean {
+  if (!card) {
+    return false;
+  }
+  return isDue(card) || card.wrongCount > card.correctCount;
+}
+
+function deduplicateById(entries: readonly VocabEntry[]): VocabEntry[] {
+  const seen = new Set<string>();
+  const unique: VocabEntry[] = [];
+  for (const entry of entries) {
+    if (!seen.has(entry.id)) {
+      seen.add(entry.id);
+      unique.push(entry);
+    }
+  }
+  return unique;
+}
+
+function pickOptions(
+  target: VocabEntry,
+  pool: readonly VocabEntry[],
+  kind: QuizKind,
+  rng: () => number,
+): { options: VocabEntry[]; correctIndex: number } {
+  const maxOptions = Math.min(4, pool.length);
+  const chosen: VocabEntry[] = [target];
+  const usedIds = new Set<string>([target.id]);
+  const usedHanzi = new Set<string>([normalizeText(target.hanzi)]);
+  const usedVi = new Set<string>([normalizeText(getDisplayMeaning(target, 'vi'))]);
+  const usedEn = new Set<string>([normalizeText(getDisplayMeaning(target, 'en'))]);
+
+  const candidates = shuffle(pool, rng);
+
+  // First pass: enforce distinct id, distinct hanzi, and distinct meanings in both languages
+  for (const candidate of candidates) {
+    if (chosen.length >= maxOptions) {
+      break;
+    }
+    const hanziKey = normalizeText(candidate.hanzi);
+    const viKey = normalizeText(getDisplayMeaning(candidate, 'vi'));
+    const enKey = normalizeText(getDisplayMeaning(candidate, 'en'));
+
+    if (
+      usedIds.has(candidate.id) ||
+      usedHanzi.has(hanziKey) ||
+      usedVi.has(viKey) ||
+      usedEn.has(enKey)
+    ) {
+      continue;
+    }
+
+    chosen.push(candidate);
+    usedIds.add(candidate.id);
+    usedHanzi.add(hanziKey);
+    usedVi.add(viKey);
+    usedEn.add(enKey);
+  }
+
+  // Second pass (only for *-to-hanzi kinds where meanings aren't displayed on option buttons):
+  // fill remaining slots with distinct id & hanzi if strict meaning filtering left fewer than maxOptions.
+  if (chosen.length < maxOptions && kind !== 'hanzi-to-meaning') {
+    for (const candidate of candidates) {
+      if (chosen.length >= maxOptions) {
+        break;
+      }
+      const hanziKey = normalizeText(candidate.hanzi);
+      if (usedIds.has(candidate.id) || usedHanzi.has(hanziKey)) {
+        continue;
+      }
+      chosen.push(candidate);
+      usedIds.add(candidate.id);
+      usedHanzi.add(hanziKey);
+    }
+  }
+
+  const options = shuffle(chosen, rng);
+  const correctIndex = options.findIndex((opt) => opt.id === target.id);
+
+  return { options, correctIndex };
+}
+
+export function generateQuizQuestions(
+  entries: VocabEntry[],
+  cards: Record<string, WordProgress>,
+  count: number = 10,
+  rng: () => number = Math.random,
+): QuizQuestion[] {
+  const safeCount = Math.floor(count);
+  if (entries.length === 0 || safeCount <= 0) {
+    return [];
+  }
+
+  const uniqueEntries = deduplicateById(entries);
+  const priorityPool: VocabEntry[] = [];
+  const otherPool: VocabEntry[] = [];
+
+  for (const entry of uniqueEntries) {
+    if (isPriorityWord(cards[entry.id])) {
+      priorityPool.push(entry);
+    } else {
+      otherPool.push(entry);
+    }
+  }
+
+  const ordered = [...shuffle(priorityPool, rng), ...shuffle(otherPool, rng)];
+  const selected = ordered.slice(0, Math.min(safeCount, ordered.length));
+
+  return selected.map((entry, index) => {
+    const kind = QUIZ_KINDS[index % QUIZ_KINDS.length];
+    const { options, correctIndex } = pickOptions(entry, uniqueEntries, kind, rng);
+    return {
+      entry,
+      kind,
+      options,
+      correctIndex,
+    };
+  });
+}
+
+export function generateMatchBoard(
+  entries: VocabEntry[],
+  lang: Lang,
+  pairCount: number = 6,
+  rng: () => number = Math.random,
+): MatchTile[] {
+  const safePairCount = Math.floor(pairCount);
+  if (entries.length === 0 || safePairCount <= 0) {
+    return [];
+  }
+
+  const shuffled = shuffle(deduplicateById(entries), rng);
+  const selected: VocabEntry[] = [];
+  const usedHanzi = new Set<string>();
+  const usedMeanings = new Set<string>();
+
+  for (const entry of shuffled) {
+    if (selected.length >= safePairCount) {
+      break;
+    }
+    const hanziKey = normalizeText(entry.hanzi);
+    const meaningKey = normalizeText(getDisplayMeaning(entry, lang));
+
+    if (usedHanzi.has(hanziKey) || usedMeanings.has(meaningKey)) {
+      continue;
+    }
+
+    selected.push(entry);
+    usedHanzi.add(hanziKey);
+    usedMeanings.add(meaningKey);
+  }
+
+  const tiles: MatchTile[] = [];
+  for (const entry of selected) {
+    tiles.push({
+      tileId: `${entry.id}:hanzi`,
+      vocabId: entry.id,
+      side: 'hanzi',
+      label: entry.hanzi,
+      sublabel: entry.pinyin,
+    });
+    tiles.push({
+      tileId: `${entry.id}:meaning`,
+      vocabId: entry.id,
+      side: 'meaning',
+      label: getDisplayMeaning(entry, lang),
+    });
+  }
+
+  return shuffle(tiles, rng);
+}
