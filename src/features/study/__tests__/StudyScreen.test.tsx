@@ -137,11 +137,17 @@ describe('StudyScreen', () => {
       />,
     );
 
+    const queueGroup = screen.getByRole('group', { name: /Study queues/i });
+    expect(queueGroup).toBeInTheDocument();
+
     const duePill = screen.getByRole('button', { name: /Cần ôn hôm nay/i });
     expect(duePill).toBeInTheDocument();
     expect(duePill).toHaveTextContent('2');
+    expect(duePill).toHaveAttribute('aria-pressed', 'true');
 
-    expect(screen.getByRole('button', { name: /Unit 1/i })).toBeInTheDocument();
+    const unit1Pill = screen.getByRole('button', { name: /Unit 1/i });
+    expect(unit1Pill).toBeInTheDocument();
+    expect(unit1Pill).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: /Unit 2/i })).toBeInTheDocument();
     // Defaults to Due queue when due cards exist
     expect(screen.getByText('你好')).toBeInTheDocument();

@@ -279,11 +279,12 @@ export function StudyScreen({
       <div className="flex flex-col gap-3">
         <div
           className="flex items-center gap-2 overflow-x-auto pb-1.5 pt-0.5"
-          role="tablist"
+          role="group"
           aria-label="Study queues"
         >
           <button
             type="button"
+            aria-pressed={selection === 'due'}
             onClick={handleSelectDue}
             className={[
               'shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-2xl border-2 border-b-[4px] font-display font-bold text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
@@ -322,6 +323,7 @@ export function StudyScreen({
               <button
                 key={deck.index}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => handleSelectDeck(deck.index)}
                 className={[
                   'shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl border-2 border-b-[4px] font-display font-bold text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
