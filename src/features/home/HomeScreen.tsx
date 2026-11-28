@@ -137,7 +137,7 @@ export function HomeScreen({
           <div className="space-y-3 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-100/90 border border-orange-200 px-3 py-1 text-xs font-extrabold text-[#EA580C]">
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>HSK 3.0 · 10,969 words</span>
+              <span>{t(lang, 'app.tagline')}</span>
             </div>
             <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-[#1E293B] tracking-tight leading-tight">
               {t(lang, 'home.welcome')}

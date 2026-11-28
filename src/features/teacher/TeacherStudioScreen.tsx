@@ -1069,7 +1069,7 @@ export function TeacherStudioScreen({
                   />
                   {loadingHsk ? (
                     <p className="text-xs font-bold text-slate-400 py-8 text-center">
-                      Loading HSK 3.0...
+                      Loading HSK...
                     </p>
                   ) : filteredHskPick.length === 0 ? (
                     <div className="rounded-xl border-2 border-dashed border-slate-200 py-8 text-center text-xs font-bold text-slate-400">
