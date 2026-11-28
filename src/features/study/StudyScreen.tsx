@@ -3,10 +3,12 @@ import { motion } from 'framer-motion';
 import {
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Eye,
   EyeOff,
   Gauge,
+  ListChecks,
   PenTool,
   RotateCcw,
   Sparkles,
@@ -111,6 +113,7 @@ export function StudyScreen({
   const [ratedDueIds, setRatedDueIds] = useState<Set<string>>(() => new Set());
   const [isFlipped, setIsFlipped] = useState(false);
   const [showSideMeanings, setShowSideMeanings] = useState(true);
+  const [mobileWordListOpen, setMobileWordListOpen] = useState(false);
 
   // Reset session cleanly when switching HSK level (entries list changes)
   useEffect(() => {
@@ -307,12 +310,23 @@ export function StudyScreen({
     [selection, remainingDueEntries, activeDeck],
   );
 
+  const sideQueueStats = useMemo(() => {
+    let mastered = 0;
+    let learning = 0;
+    let unseen = 0;
+    for (const item of sideQueueEntries) {
+      const st = progress.cards[item.id]?.status;
+      if (st === 'mastered') mastered += 1;
+      else if (st === 'learning') learning += 1;
+      else unseen += 1;
+    }
+    return { mastered, learning, unseen };
+  }, [sideQueueEntries, progress.cards]);
+
   return (
-    <section className="w-full flex flex-col gap-6">
-      {/* TOP STAGE: Full-width Centered Flashcard + Right Word List on wide desktop */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
-        {/* Main Centered Flashcard Column */}
-        <div className="flex flex-col gap-4 min-w-0">
+    <section className="w-full grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-4 sm:gap-6 items-start">
+      {/* Main Centered Flashcard Column (order-1 on mobile, left col on desktop) */}
+      <div className="order-1 xl:col-start-1 xl:row-start-1 flex flex-col gap-4 min-w-0">
           {currentEntry && progressStats.total > 0 && (
             <div className="flex items-center gap-3 px-1">
               <div className="flex-1 h-2.5 rounded-full bg-slate-200/80 overflow-hidden">
@@ -331,8 +345,8 @@ export function StudyScreen({
           )}
 
           {currentEntry ? (
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-3.5 sm:gap-5">
+              <div className="flex flex-col gap-3.5 sm:gap-5">
                 <motion.div
                   key={`${currentEntry.id}-${isFlipped ? 'back' : 'front'}`}
                   initial={{ opacity: 0, rotateX: -10, scale: 0.98 }}
@@ -345,7 +359,7 @@ export function StudyScreen({
                     onClick={handleFlip}
                     className="cursor-pointer select-none"
                   >
-                    <Card25D className="p-6 sm:p-10 min-h-[360px] sm:min-h-[430px] flex flex-col justify-between transition-colors hover:border-slate-300">
+                    <Card25D className="p-4 sm:p-7 h-[330px] sm:h-[400px] flex flex-col justify-between overflow-hidden transition-colors hover:border-slate-300">
                   {!isFlipped ? (
                     /* FRONT FACE */
                     <>
@@ -376,7 +390,7 @@ export function StudyScreen({
                         </button>
                       </div>
 
-                      <div className="flex flex-col items-center justify-center text-center my-6">
+                      <div className="flex-1 flex flex-col items-center justify-center text-center my-2 sm:my-4">
                         <div
                           className={[
                             'font-hanzi font-bold text-slate-900 leading-tight tracking-wide',
@@ -434,28 +448,29 @@ export function StudyScreen({
                   ) : (
                     /* BACK FACE */
                     <>
-                      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
-                        <div className="flex flex-wrap items-baseline gap-3">
-                          <span className="font-hanzi font-bold text-3xl sm:text-4xl text-slate-900">
+                      <div className="flex items-center justify-between gap-2 pb-2.5 sm:pb-3.5 border-b border-slate-100 shrink-0">
+                        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+                          <span className="font-hanzi font-bold text-2xl sm:text-4xl text-slate-900 leading-tight">
                             {currentEntry.hanzi}
                           </span>
                           <TonePinyin
                             pinyin={currentEntry.pinyin}
                             tones={currentEntry.tones}
                             colored={toneColors}
-                            className="text-xl sm:text-2xl"
+                            className="text-base sm:text-2xl"
                           />
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                           <button
                             type="button"
                             aria-label={t(lang, 'study.listenNormal')}
+                            title={t(lang, 'study.listenNormal')}
                             onClick={(e) => {
                               e.stopPropagation();
                               speakCurrent('normal');
                             }}
-                            className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 text-[#0284C7] transition-colors cursor-pointer"
+                            className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 text-[#0284C7] transition-colors cursor-pointer"
                           >
                             <Volume2 className="w-4 h-4" />
                           </button>
@@ -463,51 +478,57 @@ export function StudyScreen({
                           <button
                             type="button"
                             aria-label={t(lang, 'study.listenSlow')}
+                            title={t(lang, 'study.listenSlow')}
                             onClick={(e) => {
                               e.stopPropagation();
                               speakCurrent('slow');
                             }}
-                            className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-amber-50 hover:border-amber-300 text-[#D97706] transition-colors cursor-pointer"
+                            className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-amber-50 hover:border-amber-300 text-[#D97706] transition-colors cursor-pointer"
                           >
                             <Gauge className="w-4 h-4" />
                           </button>
 
-                          <Button25D
-                            color="white"
-                            size="sm"
+                          <button
+                            type="button"
+                            aria-label={t(lang, 'study.practiceWriting')}
+                            title={t(lang, 'study.practiceWriting')}
                             onClick={(e) => {
                               e.stopPropagation();
                               onJumpToWriting(currentEntry);
                             }}
+                            className="inline-flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-9 sm:px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-violet-50 hover:border-violet-300 text-[#8B5CF6] text-xs font-extrabold transition-colors cursor-pointer"
                           >
-                            <PenTool className="w-3.5 h-3.5 text-[#8B5CF6]" />
-                            <span>{t(lang, 'study.practiceWriting')}</span>
-                          </Button25D>
+                            <PenTool className="w-4 h-4 shrink-0" />
+                            <span className="hidden sm:inline text-slate-700">
+                              {t(lang, 'study.practiceWriting')}
+                            </span>
+                          </button>
                         </div>
                       </div>
 
-                      <div className="flex flex-col items-center text-center my-6 gap-3">
+                      <div className="flex-1 min-h-0 overflow-y-auto flex flex-col py-2 px-1">
+                        <div className="my-auto flex flex-col items-center text-center gap-2 sm:gap-3">
                         {currentEntry.hanViet && (
-                          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-violet-50 border border-violet-200/80 text-violet-700 text-xs font-extrabold tracking-wider">
+                          <div className="inline-flex items-center gap-1.5 px-3 py-0.5 sm:py-1 rounded-full bg-violet-50 border border-violet-200/80 text-violet-700 text-[11px] sm:text-xs font-extrabold tracking-wider">
                             <span className="opacity-70 uppercase">{t(lang, 'study.hanViet')}:</span>
                             <span>{currentEntry.hanViet}</span>
                           </div>
                         )}
 
-                        <p className="text-2xl sm:text-3xl font-extrabold text-slate-800 leading-snug max-w-2xl">
+                        <p className="text-xl sm:text-3xl font-extrabold text-slate-800 leading-snug max-w-2xl">
                           {displayMeaning}
                         </p>
 
                         {showEnglishSecondary && (
-                          <p className="text-sm sm:text-base font-semibold text-slate-500 max-w-xl">
+                          <p className="text-xs sm:text-base font-semibold text-slate-500 max-w-xl">
                             {englishGloss}
                           </p>
                         )}
 
                         {(currentEntry.radical || (currentEntry.pos && currentEntry.pos.length > 0)) && (
-                          <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
+                          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 mt-0.5 sm:mt-1">
                             {currentEntry.radical && (
-                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-800 text-xs font-bold">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 sm:py-1 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-800 text-[11px] sm:text-xs font-bold">
                                 <span>{t(lang, 'study.radical')}:</span>
                                 <span className="font-hanzi text-sm font-bold">
                                   {currentEntry.radical}
@@ -518,16 +539,17 @@ export function StudyScreen({
                             {currentEntry.pos?.map((tag) => (
                               <span
                                 key={tag}
-                                className="inline-flex items-center px-2.5 py-1 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold"
+                                className="inline-flex items-center px-2 py-0.5 sm:py-1 rounded-xl bg-slate-100 text-slate-600 text-[11px] sm:text-xs font-bold"
                               >
                                 {tag}
                               </span>
                             ))}
                           </div>
                         )}
+                        </div>
                       </div>
 
-                      <div className="flex items-center justify-center text-xs font-bold text-slate-400">
+                      <div className="flex items-center justify-center text-xs font-bold text-slate-400 shrink-0 pt-1">
                         <span>{t(lang, 'study.tapToFlip')}</span>
                       </div>
                     </>
@@ -537,7 +559,7 @@ export function StudyScreen({
           </motion.div>
 
           {/* Fixed-height SRS Rating Slot (0px layout shift when flipping card!) */}
-          <div className="min-h-[64px] flex items-center justify-center w-full">
+          <div className="h-[58px] sm:h-[64px] flex items-center justify-center w-full">
             {isFlipped ? (
               <motion.div
                 initial={{ opacity: 0, y: 6 }}
@@ -673,11 +695,55 @@ export function StudyScreen({
       )}
       </div>
 
-      {/* RIGHT COLUMN: Unified Lesson Word List & Mastery Tracker (matching QuizScreen) */}
-      <aside className="flex flex-col gap-4">
-        <Card25D className="p-4 space-y-3">
+      {/* RIGHT COLUMN: Unified Lesson Word List & Mastery Tracker (order-3 & collapsible on mobile, right col on desktop) */}
+      <aside className="order-3 xl:col-start-2 xl:row-start-1 flex flex-col gap-4">
+        <Card25D className="p-3.5 sm:p-4">
+          {/* Mobile Compact Accordion Toggle Header (always open on desktop xl+) */}
+          <button
+            type="button"
+            aria-expanded={mobileWordListOpen}
+            onClick={() => {
+              soundEngine.playPop();
+              setMobileWordListOpen((prev) => !prev);
+            }}
+            className="xl:hidden w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50 border border-orange-200 text-[#EA580C]">
+                <ListChecks className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-display text-sm font-extrabold text-[#1E293B] truncate">
+                  {selection === 'due'
+                    ? lang === 'vi'
+                      ? 'Danh sách ôn tập'
+                      : 'Review Queue'
+                    : t(lang, 'quiz.unitWordsTitle', { unit: activeDeckNumber ?? 1 })}
+                </div>
+                <div className="flex items-center gap-1.5 mt-0.5 text-[11px] font-extrabold tabular-nums">
+                  <span className="text-emerald-600">{sideQueueStats.mastered} {t(lang, 'quiz.statusMastered').toLowerCase()}</span>
+                  <span className="text-slate-300">•</span>
+                  <span className="text-amber-600">{sideQueueStats.learning} {t(lang, 'quiz.statusNotMastered').toLowerCase()}</span>
+                  <span className="text-slate-300">•</span>
+                  <span className="text-slate-500">{sideQueueStats.unseen} {t(lang, 'quiz.statusUnseen').toLowerCase()}</span>
+                </div>
+              </div>
+            </div>
+            <ChevronDown
+              className={`w-4 h-4 shrink-0 text-slate-500 transition-transform duration-200 ${mobileWordListOpen ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+
+          <div
+            className={
+              mobileWordListOpen
+                ? 'mt-3 pt-3 border-t border-slate-100 space-y-3 xl:mt-0 xl:pt-0 xl:border-t-0'
+                : 'hidden xl:block space-y-3'
+            }
+          >
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-sm font-extrabold text-[#1E293B]">
+            <h3 className="hidden xl:block font-display text-sm font-extrabold text-[#1E293B]">
               {selection === 'due'
                 ? lang === 'vi'
                   ? 'Danh sách ôn tập'
@@ -690,7 +756,7 @@ export function StudyScreen({
                 soundEngine.playPop();
                 setShowSideMeanings((prev) => !prev);
               }}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-extrabold text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors"
+              className="ml-auto inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-extrabold text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors"
             >
               {showSideMeanings ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               <span>
@@ -699,45 +765,32 @@ export function StudyScreen({
             </button>
           </div>
 
-          {(() => {
-            let mastered = 0;
-            let learning = 0;
-            let unseen = 0;
-            for (const item of sideQueueEntries) {
-              const st = progress.cards[item.id]?.status;
-              if (st === 'mastered') mastered += 1;
-              else if (st === 'learning') learning += 1;
-              else unseen += 1;
-            }
-            return (
-              <div className="grid grid-cols-3 gap-1.5 text-center">
-                <div className="rounded-xl bg-emerald-50 border border-emerald-200/80 py-1.5 px-1">
-                  <div className="text-sm font-extrabold text-emerald-700 tabular-nums">
-                    {mastered}
-                  </div>
-                  <div className="text-[10px] font-bold text-emerald-600">
-                    {t(lang, 'quiz.statusMastered')}
-                  </div>
-                </div>
-                <div className="rounded-xl bg-amber-50 border border-amber-200/80 py-1.5 px-1">
-                  <div className="text-sm font-extrabold text-amber-700 tabular-nums">
-                    {learning}
-                  </div>
-                  <div className="text-[10px] font-bold text-amber-600">
-                    {t(lang, 'quiz.statusNotMastered')}
-                  </div>
-                </div>
-                <div className="rounded-xl bg-slate-50 border border-slate-200/80 py-1.5 px-1">
-                  <div className="text-sm font-extrabold text-slate-600 tabular-nums">
-                    {unseen}
-                  </div>
-                  <div className="text-[10px] font-bold text-slate-500">
-                    {t(lang, 'quiz.statusUnseen')}
-                  </div>
-                </div>
+          <div className="grid grid-cols-3 gap-1.5 text-center">
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200/80 py-1.5 px-1">
+              <div className="text-sm font-extrabold text-emerald-700 tabular-nums">
+                {sideQueueStats.mastered}
               </div>
-            );
-          })()}
+              <div className="text-[10px] font-bold text-emerald-600">
+                {t(lang, 'quiz.statusMastered')}
+              </div>
+            </div>
+            <div className="rounded-xl bg-amber-50 border border-amber-200/80 py-1.5 px-1">
+              <div className="text-sm font-extrabold text-amber-700 tabular-nums">
+                {sideQueueStats.learning}
+              </div>
+              <div className="text-[10px] font-bold text-amber-600">
+                {t(lang, 'quiz.statusNotMastered')}
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-50 border border-slate-200/80 py-1.5 px-1">
+              <div className="text-sm font-extrabold text-slate-600 tabular-nums">
+                {sideQueueStats.unseen}
+              </div>
+              <div className="text-[10px] font-bold text-slate-500">
+                {t(lang, 'quiz.statusUnseen')}
+              </div>
+            </div>
+          </div>
 
           {sideQueueEntries.length === 0 ? (
             <div className="rounded-2xl bg-slate-50 border border-dashed border-slate-200 p-5 text-center text-xs font-bold text-slate-400">
@@ -759,6 +812,7 @@ export function StudyScreen({
                         soundEngine.playPop();
                         setDeckIndex(idx);
                         setIsFlipped(false);
+                        setMobileWordListOpen(false);
                       }
                     }}
                     className={[
@@ -809,12 +863,13 @@ export function StudyScreen({
               })}
             </div>
           )}
+          </div>
         </Card25D>
       </aside>
-      </div>
 
-      {/* BOTTOM STAGE: Unified Lesson & Personal Deck Browser (HSK lessons ALWAYS visible!) */}
+      {/* BOTTOM STAGE (order-2 right below flashcard on mobile, full-width row-2 on desktop!) */}
       <LessonBrowser
+        className="order-2 xl:col-span-2 xl:row-start-2"
         lang={lang}
         groupLabel="Study queues"
         hskEntries={hskEntries ?? entries}

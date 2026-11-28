@@ -3,9 +3,11 @@ import HanziWriter from 'hanzi-writer';
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Eye,
   EyeOff,
+  ListChecks,
   PenTool,
   Play,
   RefreshCw,
@@ -107,6 +109,8 @@ export function WritingScreen({
   const writerRef = useRef<HanziWriter | null>(null);
   const showOutlineRef = useRef(showOutline);
   showOutlineRef.current = showOutline;
+  const [mobilePickerOpen, setMobilePickerOpen] = useState(false);
+
   const selectedWordRef = useRef<VocabEntry | null>(selectedWord);
   selectedWordRef.current = selectedWord;
 
@@ -269,6 +273,7 @@ export function WritingScreen({
   const handleSelectWord = (entry: VocabEntry) => {
     setSelectedWord(entry);
     setActiveCharIndex(0);
+    setMobilePickerOpen(false);
   };
 
   const markWordPracticingIfUnseen = useCallback(
@@ -399,10 +404,10 @@ export function WritingScreen({
     : [];
 
   return (
-    <div className="w-full max-w-6xl mx-auto grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">
+    <div className="w-full max-w-6xl mx-auto grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-4 sm:gap-6 items-start">
       {/* Center Main Stage: Centered Tian Zi Ge (田字格) Practice Canvas */}
       <div className="w-full min-w-0">
-        <Card25D className="w-full p-6 sm:p-8 flex flex-col items-center gap-6">
+        <Card25D className="w-full p-4 sm:p-7 flex flex-col items-center gap-4 sm:gap-6">
           {!selectedWord ? (
             <p className="text-slate-500 font-semibold py-16">
               {t(lang, 'writing.selectWord')}
@@ -633,8 +638,49 @@ export function WritingScreen({
         </Card25D>
       </div>
 
-      {/* Right Column: Searchable Word Picker + Writing Status Tracker */}
-      <Card25D className="p-4 flex flex-col gap-3">
+      {/* Right Column: Searchable Word Picker + Writing Status Tracker (collapsible on mobile < xl) */}
+      <Card25D className="p-3.5 sm:p-4 flex flex-col">
+        <button
+          type="button"
+          aria-expanded={mobilePickerOpen}
+          onClick={() => {
+            soundEngine.playPop();
+            setMobilePickerOpen((prev) => !prev);
+          }}
+          className="xl:hidden w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 border border-sky-200 text-[#0284C7]">
+              <ListChecks className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <div className="font-display text-sm font-extrabold text-[#1E293B] truncate">
+                {lang === 'vi' ? 'Chọn chữ luyện viết' : 'Pick Word to Practice'}
+              </div>
+              <div className="text-[11px] font-bold text-slate-500">
+                {t(lang, 'writing.progressSummary', {
+                  done: statusCounts.done,
+                  total: statusCounts.all,
+                })}
+              </div>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-extrabold text-slate-600 shrink-0">
+            <span>{mobilePickerOpen ? (lang === 'vi' ? 'Thu gọn' : 'Hide') : (lang === 'vi' ? 'Đổi chữ' : 'Switch')}</span>
+            <ChevronDown
+              className={`w-4 h-4 transition-transform duration-200 ${mobilePickerOpen ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </span>
+        </button>
+
+        <div
+          className={
+            mobilePickerOpen
+              ? 'mt-3 pt-3 border-t border-slate-100 flex flex-col gap-3 xl:mt-0 xl:pt-0 xl:border-t-0'
+              : 'hidden xl:flex flex-col gap-3'
+          }
+        >
         <div className="flex items-center justify-between gap-2 px-0.5">
           <span className="text-xs font-extrabold text-slate-600">
             {t(lang, 'writing.progressSummary', {
@@ -770,6 +816,7 @@ export function WritingScreen({
               {t(lang, 'dictionary.noResults')}
             </p>
           )}
+        </div>
         </div>
       </Card25D>
     </div>

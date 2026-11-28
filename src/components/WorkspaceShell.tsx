@@ -768,7 +768,7 @@ export function WorkspaceShell({
           desktopPadLeft,
         ].join(' ')}
       >
-        <div className="px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-6">{children}</div>
+        <div className="px-3 sm:px-6 lg:px-8 pt-3 sm:pt-5">{children}</div>
       </main>
 
       {/* Mobile Fixed 5-Tab Bottom Navigation Bar (optimized thumb targets) */}

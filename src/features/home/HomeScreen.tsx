@@ -121,9 +121,9 @@ export function HomeScreen({
   );
 
   return (
-    <div className="w-full space-y-6 pb-4">
+    <div className="w-full space-y-4 sm:space-y-6 pb-4">
       {/* Hero Banner */}
-      <Card25D className="p-6 sm:p-8 bg-gradient-to-br from-white via-orange-50/40 to-sky-50/50">
+      <Card25D className="p-4 sm:p-7 bg-gradient-to-br from-white via-orange-50/40 to-sky-50/50">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-100/90 border border-orange-200 px-3 py-1 text-xs font-extrabold text-[#EA580C]">

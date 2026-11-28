@@ -391,41 +391,41 @@ export function TonesScreen({
               startNewTrainerRound,
             )
           ) : currentTrainerEntry ? (
-            <div className="grid grid-cols-1 lg:grid-cols-[1fr_290px] gap-6 items-start">
-              <Card25D className="p-6 sm:p-8 space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_290px] gap-4 sm:gap-6 items-start">
+              <Card25D className="p-4 sm:p-7 space-y-4 sm:space-y-6">
               {/* Progress bar header */}
               <div className="flex items-center justify-between gap-4">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-sm font-bold">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs sm:text-sm font-bold">
                   {t(lang, 'quiz.questionProgress', {
                     current: trainerIndex + 1,
                     total: toneQuestions.length,
                   })}
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-sm font-bold">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs sm:text-sm font-bold">
                   <Sparkles className="w-4 h-4" />+{trainerXp} XP
                 </span>
               </div>
 
               {/* Prompt & Audio Controls */}
-              <div className="text-center space-y-4">
-                <p className="text-slate-600 font-semibold text-sm sm:text-base">
+              <div className="text-center space-y-3 sm:space-y-4">
+                <p className="text-slate-600 font-semibold text-xs sm:text-base">
                   {t(lang, 'tones.listenPrompt')}
                 </p>
-                <div className="flex flex-wrap items-center justify-center gap-3">
+                <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
                   <Button25D
                     color="coral"
-                    size="lg"
+                    size="md"
                     onClick={() => speakWord(currentTrainerEntry.hanzi, 'normal')}
                   >
-                    <Volume2 className="w-5 h-5" />
+                    <Volume2 className="w-4 h-4 sm:w-5 sm:h-5" />
                     {t(lang, 'study.listenNormal')}
                   </Button25D>
                   <Button25D
                     color="sunny"
-                    size="lg"
+                    size="md"
                     onClick={() => speakWord(currentTrainerEntry.hanzi, 'slow')}
                   >
-                    <Turtle className="w-5 h-5" />
+                    <Turtle className="w-4 h-4 sm:w-5 sm:h-5" />
                     {t(lang, 'study.listenSlow')}
                   </Button25D>
                 </div>
@@ -638,25 +638,25 @@ export function TonesScreen({
                 <div className="flex flex-wrap items-center justify-center gap-3">
                   <Button25D
                     color="sky"
-                    size="lg"
+                    size="md"
                     onClick={() => speakWord(currentListeningQuestion.entry.hanzi, 'normal')}
                   >
-                    <Volume2 className="w-5 h-5" />
+                    <Volume2 className="w-4 h-4 sm:w-5 sm:h-5" />
                     {t(lang, 'study.listenNormal')}
                   </Button25D>
                   <Button25D
                     color="sunny"
-                    size="lg"
+                    size="md"
                     onClick={() => speakWord(currentListeningQuestion.entry.hanzi, 'slow')}
                   >
-                    <Turtle className="w-5 h-5" />
+                    <Turtle className="w-4 h-4 sm:w-5 sm:h-5" />
                     {t(lang, 'study.listenSlow')}
                   </Button25D>
                 </div>
               </div>
 
               {/* 4 Hanzi Option Cards */}
-              <div className="grid grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
                 {currentListeningQuestion.options.map((option, idx) => {
                   const isAnswered = selectedOptionIndex !== null;
                   const isCorrectOpt = idx === currentListeningQuestion.correctIndex;
@@ -676,13 +676,13 @@ export function TonesScreen({
                       key={option.id}
                       data-testid="listening-option"
                       color={buttonColor}
-                      size="lg"
+                      size="md"
                       fullWidth
                       disabled={isAnswered}
                       onClick={() => handleSelectListeningOption(idx)}
-                      className="min-h-[88px] flex-col py-4"
+                      className="min-h-[68px] sm:min-h-[84px] flex-col py-3 sm:py-4"
                     >
-                      <span className="font-hanzi text-3xl sm:text-4xl font-bold leading-none">
+                      <span className="font-hanzi text-2xl sm:text-4xl font-bold leading-none">
                         {option.hanzi}
                       </span>
                     </Button25D>

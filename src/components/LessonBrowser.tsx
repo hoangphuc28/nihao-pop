@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Folder, Layers, Plus } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Folder, Layers, Plus } from 'lucide-react';
 import type { Lang, VocabEntry } from '../data/types';
 import { splitIntoDecks } from '../engine/srs';
 import type { ProgressState } from '../storage/progressStore';
@@ -21,6 +21,7 @@ export interface LessonBrowserProps {
   onOpenCustomDecks?: () => void;
   rightAction?: React.ReactNode;
   groupLabel?: string;
+  className?: string;
 }
 
 export function LessonBrowser({
@@ -37,13 +38,29 @@ export function LessonBrowser({
   onOpenCustomDecks,
   rightAction,
   groupLabel,
+  className = '',
 }: LessonBrowserProps): React.JSX.Element | null {
   const [activeTab, setActiveTab] = useState<'hsk' | 'personal'>(() =>
     isCustomDeckActive ? 'personal' : 'hsk',
   );
   const [selectedFolder, setSelectedFolder] = useState<string>('__all__');
+  const [mobileOpen, setMobileOpen] = useState<boolean>(false);
 
   const hskDecks = useMemo(() => splitIntoDecks(hskEntries, 20), [hskEntries]);
+
+  const activeCustomDeck = useMemo(
+    () =>
+      activeCustomDeckId
+        ? personalDecks.find((d) => d.id === activeCustomDeckId) ?? null
+        : null,
+    [personalDecks, activeCustomDeckId],
+  );
+
+  const activeSummaryLabel = isCustomDeckActive && activeCustomDeck
+    ? activeCustomDeck.title || (lang === 'vi' ? 'Bộ từ cá nhân' : 'Personal Deck')
+    : activeUnitNumber !== null
+      ? t(lang, 'study.lessonLabel', { index: activeUnitNumber })
+      : t(lang, 'study.unitDeck');
 
   const folderNames = useMemo(() => {
     const set = new Set<string>(personalFolders);
@@ -69,8 +86,63 @@ export function LessonBrowser({
     <div
       role={groupLabel ? 'group' : undefined}
       aria-label={groupLabel}
-      className="w-full rounded-3xl bg-white/90 border-2 border-slate-200/90 p-4 sm:p-5 space-y-4 shadow-xs"
+      className={[
+        'w-full rounded-3xl bg-white/90 border-2 border-slate-200/90 p-3.5 sm:p-5 shadow-xs',
+        className,
+      ].join(' ')}
     >
+      {/* Mobile Compact Accordion Toggle Header (always expanded on desktop lg+) */}
+      <button
+        type="button"
+        aria-expanded={mobileOpen}
+        onClick={() => {
+          soundEngine.playPop();
+          setMobileOpen((prev) => !prev);
+        }}
+        className="lg:hidden w-full flex items-center justify-between gap-2.5 text-left cursor-pointer"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={[
+              'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border',
+              isCustomDeckActive
+                ? 'bg-violet-50 border-violet-200 text-violet-600'
+                : 'bg-sky-50 border-sky-200 text-[#0284C7]',
+            ].join(' ')}
+          >
+            {isCustomDeckActive ? (
+              <Folder className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <Layers className="w-4 h-4" aria-hidden="true" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold text-slate-400 leading-none mb-0.5">
+              {lang === 'vi' ? 'Chọn bài học / Bộ từ' : 'Choose Lesson / Deck'}
+            </div>
+            <div className="font-display font-extrabold text-sm text-[#1E293B] truncate">
+              {activeSummaryLabel}
+            </div>
+          </div>
+        </div>
+
+        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-extrabold text-slate-600 shrink-0">
+          <span>{mobileOpen ? (lang === 'vi' ? 'Thu gọn' : 'Hide') : (lang === 'vi' ? 'Đổi bài' : 'Switch')}</span>
+          <ChevronDown
+            className={`w-4 h-4 transition-transform duration-200 ${mobileOpen ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </span>
+      </button>
+
+      {/* Collapsible Body on Mobile, Always Open on Desktop */}
+      <div
+        className={
+          mobileOpen
+            ? 'mt-3.5 pt-3.5 border-t border-slate-100 space-y-4 lg:mt-0 lg:pt-0 lg:border-t-0'
+            : 'hidden lg:block space-y-4'
+        }
+      >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -197,6 +269,7 @@ export function LessonBrowser({
                   onClick={() => {
                     soundEngine.playPop();
                     onStudyPersonalDeck(deck);
+                    setMobileOpen(false);
                   }}
                   className={[
                     'flex flex-col justify-between gap-2 p-3.5 rounded-2xl border-2 border-b-[4px] text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:translate-y-[2px] active:border-b-2',
@@ -259,6 +332,7 @@ export function LessonBrowser({
                 onClick={() => {
                   soundEngine.playPop();
                   onSelectHskUnit(deck.index);
+                  setMobileOpen(false);
                 }}
                 className={[
                   'flex flex-col gap-2 p-3 sm:p-3.5 rounded-2xl border-2 border-b-[4px] font-display font-bold text-left transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
@@ -310,6 +384,7 @@ export function LessonBrowser({
           })}
         </div>
       )}
+      </div>
     </div>
   );
 }

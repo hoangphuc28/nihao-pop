@@ -4,12 +4,14 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
   Clock,
   Eye,
   EyeOff,
   Flame,
   Folder,
   Grid2x2,
+  ListChecks,
   RotateCcw,
   Shuffle,
   Sparkles,
@@ -183,6 +185,7 @@ export function QuizScreen({
   const [correctCount, setCorrectCount] = useState(0);
   const [xpEarned, setXpEarned] = useState(0);
   const [isQuizComplete, setIsQuizComplete] = useState(false);
+  const [mobileWordListOpen, setMobileWordListOpen] = useState(false);
 
   // --- Pop Match State ---
   const [tiles, setTiles] = useState<MatchTile[]>(() =>
@@ -496,27 +499,27 @@ export function QuizScreen({
       : 0;
 
   return (
-    <section className="w-full max-w-6xl mx-auto flex flex-col gap-5">
+    <section className="w-full max-w-6xl mx-auto flex flex-col gap-3.5 sm:gap-5">
       {/* Top 3-Tab Sub-Mode Switcher: Quick Quiz | Pop Match | Mixed Test */}
       <div className="flex items-center justify-center">
         <div
           role="group"
           aria-label="Quiz modes"
-          className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-white/85 backdrop-blur-md border-2 border-slate-200/90 shadow-sm"
+          className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center gap-1 sm:gap-2 p-1 sm:p-1.5 rounded-2xl bg-white/85 backdrop-blur-md border-2 border-slate-200/90 shadow-sm"
         >
           <button
             type="button"
             aria-pressed={subTab === 'quick'}
             onClick={() => handleSwitchTab('quick')}
             className={[
-              'inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-5 py-2.5 sm:py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-xs sm:text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
+              'inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-1.5 sm:px-5 py-1.5 sm:py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-[11px] sm:text-sm leading-tight text-center transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
               subTab === 'quick'
                 ? 'bg-[#FF7A59] border-[#EA580C] text-white bevel-25d'
                 : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-100',
             ].join(' ')}
           >
             <Zap className="w-4 h-4 shrink-0" />
-            <span className="truncate">{t(lang, 'quiz.quickQuiz')}</span>
+            <span>{t(lang, 'quiz.quickQuiz')}</span>
           </button>
 
           <button
@@ -524,14 +527,14 @@ export function QuizScreen({
             aria-pressed={subTab === 'match'}
             onClick={() => handleSwitchTab('match')}
             className={[
-              'inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-5 py-2.5 sm:py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-xs sm:text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
+              'inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-1.5 sm:px-5 py-1.5 sm:py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-[11px] sm:text-sm leading-tight text-center transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
               subTab === 'match'
                 ? 'bg-[#8B5CF6] border-[#6D28D9] text-white bevel-25d'
                 : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-100',
             ].join(' ')}
           >
             <Grid2x2 className="w-4 h-4 shrink-0" />
-            <span className="truncate">{t(lang, 'quiz.popMatch')}</span>
+            <span>{t(lang, 'quiz.popMatch')}</span>
           </button>
 
           <button
@@ -539,21 +542,21 @@ export function QuizScreen({
             aria-pressed={subTab === 'mixed'}
             onClick={() => handleSwitchTab('mixed')}
             className={[
-              'inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-5 py-2.5 sm:py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-xs sm:text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
+              'inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 px-1.5 sm:px-5 py-1.5 sm:py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-[11px] sm:text-sm leading-tight text-center transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
               subTab === 'mixed'
                 ? 'bg-[#10B981] border-[#059669] text-white bevel-25d'
                 : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-100',
             ].join(' ')}
           >
             <Shuffle className="w-4 h-4 shrink-0" />
-            <span className="truncate">{t(lang, 'quiz.mixedTest')}</span>
+            <span>{t(lang, 'quiz.mixedTest')}</span>
           </button>
         </div>
       </div>
 
       {/* MODE C: MIXED TEST BUILDER (simple 2-step picker) */}
       {subTab === 'mixed' && !mixedActive && (
-        <Card25D className="p-5 sm:p-7 space-y-6">
+        <Card25D className="p-4 sm:p-6 space-y-4 sm:space-y-5">
           <div className="space-y-1">
             <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#1E293B] flex items-center gap-2">
               <Shuffle className="w-6 h-6 text-[#10B981]" />
@@ -591,7 +594,7 @@ export function QuizScreen({
             </div>
 
             {hskDecks.length > 0 && (
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2">
                 {hskDecks.map((deck) => {
                   const picked = selectedMixUnits.has(deck.index);
                   return (
@@ -608,16 +611,33 @@ export function QuizScreen({
                         });
                       }}
                       className={[
-                        'inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs sm:text-sm font-display font-bold transition-all cursor-pointer',
+                        'w-full flex items-center justify-between gap-1 rounded-xl border-2 px-2.5 py-2 text-xs sm:text-sm font-display font-bold transition-colors cursor-pointer',
                         picked
                           ? 'bg-[#0284C7] border-[#0369A1] text-white shadow-xs'
                           : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white hover:border-sky-300',
                       ].join(' ')}
                     >
-                      {picked && <Check className="w-3.5 h-3.5" />}
-                      <span>{t(lang, 'study.lessonLabel', { index: deck.index })}</span>
-                      <span className={picked ? 'text-[11px] opacity-80' : 'text-[11px] text-slate-400'}>
-                        ({deck.entries.length})
+                      <span className="inline-flex items-center gap-1 min-w-0">
+                        <span
+                          aria-hidden="true"
+                          className={[
+                            'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
+                            picked
+                              ? 'bg-white/20 border-white/40 text-white'
+                              : 'bg-white border-slate-300 text-transparent',
+                          ].join(' ')}
+                        >
+                          <Check className="w-2.5 h-2.5" />
+                        </span>
+                        <span className="truncate">{t(lang, 'study.lessonLabel', { index: deck.index })}</span>
+                      </span>
+                      <span
+                        className={[
+                          'shrink-0 text-[11px] tabular-nums',
+                          picked ? 'opacity-85' : 'text-slate-400',
+                        ].join(' ')}
+                      >
+                        {deck.entries.length}
                       </span>
                     </button>
                   );
@@ -631,7 +651,7 @@ export function QuizScreen({
                   <Folder className="w-3.5 h-3.5" />
                   <span>{t(lang, 'teacher.personalDecks')}</span>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                   {personalDecks
                     .filter((d) => d.items.length > 0)
                     .map((deck) => {
@@ -650,18 +670,35 @@ export function QuizScreen({
                             });
                           }}
                           className={[
-                            'inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs sm:text-sm font-display font-bold transition-all cursor-pointer',
+                            'w-full flex items-center justify-between gap-1.5 rounded-xl border-2 px-2.5 py-2 text-xs sm:text-sm font-display font-bold transition-colors cursor-pointer',
                             picked
                               ? 'bg-[#8B5CF6] border-[#6D28D9] text-white shadow-xs'
                               : 'bg-violet-50/60 border-violet-200 text-violet-800 hover:bg-violet-100',
                           ].join(' ')}
                         >
-                          {picked && <Check className="w-3.5 h-3.5" />}
-                          <span className="truncate max-w-[180px]">
-                            {deck.title || (lang === 'vi' ? 'Bộ từ mới' : 'New Deck')}
+                          <span className="inline-flex items-center gap-1.5 min-w-0">
+                            <span
+                              aria-hidden="true"
+                              className={[
+                                'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
+                                picked
+                                  ? 'bg-white/20 border-white/40 text-white'
+                                  : 'bg-white border-violet-300 text-transparent',
+                              ].join(' ')}
+                            >
+                              <Check className="w-2.5 h-2.5" />
+                            </span>
+                            <span className="truncate">
+                              {deck.title || (lang === 'vi' ? 'Bộ từ mới' : 'New Deck')}
+                            </span>
                           </span>
-                          <span className={picked ? 'text-[11px] opacity-80' : 'text-[11px] text-violet-500'}>
-                            ({deck.items.length})
+                          <span
+                            className={[
+                              'shrink-0 text-[11px] tabular-nums',
+                              picked ? 'opacity-85' : 'text-violet-500',
+                            ].join(' ')}
+                          >
+                            {deck.items.length}
                           </span>
                         </button>
                       );
@@ -713,15 +750,17 @@ export function QuizScreen({
               </span>
               <Button25D
                 color="mint"
-                size="lg"
+                size="md"
+                fullWidth
+                className="sm:w-auto whitespace-nowrap"
                 disabled={mixedPool.length < 2}
                 onClick={startMixedRound}
               >
-                <Shuffle className="w-4 h-4" />
+                <Shuffle className="w-4 h-4 shrink-0" />
                 <span>
                   {t(lang, 'quiz.mixedStartBtn', { count: Math.max(0, mixedTargetCount) })}
                 </span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </Button25D>
             </div>
           </div>
@@ -787,9 +826,9 @@ export function QuizScreen({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 transition={SPRING_TRANSITION}
               >
-                <Card25D className="p-6 sm:p-8 flex flex-col gap-5">
+                <Card25D className="p-4 sm:p-7 flex flex-col gap-3 sm:gap-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-50 border border-sky-200/80 text-sky-700 text-xs font-extrabold">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-sky-50 border border-sky-200/80 text-sky-700 text-[11px] sm:text-xs font-extrabold">
                       {t(lang, getQuizKindLabelKey(currentQuestion.kind))}
                     </span>
 
@@ -797,7 +836,7 @@ export function QuizScreen({
                       type="button"
                       aria-label={t(lang, 'study.listenNormal')}
                       onClick={() => speakWord(currentQuestion.entry.hanzi)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border-2 border-slate-200 border-b-[3px] bg-white hover:bg-sky-50 hover:border-sky-300 text-slate-700 text-xs font-bold transition-all cursor-pointer active:translate-y-[1px]"
+                      className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border-2 border-slate-200 border-b-[3px] bg-white hover:bg-sky-50 hover:border-sky-300 text-slate-700 text-xs font-bold transition-all cursor-pointer active:translate-y-[1px]"
                     >
                       <Volume2 className="w-4 h-4 text-[#0284C7]" />
                       <span className="hidden sm:inline">{t(lang, 'study.listenNormal')}</span>
@@ -806,11 +845,11 @@ export function QuizScreen({
 
                   <div
                     data-testid="quiz-prompt"
-                    className="flex flex-col items-center justify-center text-center py-4 sm:py-6 gap-3"
+                    className="flex flex-col items-center justify-center text-center py-2 sm:py-5 gap-2 sm:gap-3"
                   >
                     {currentQuestion.kind === 'hanzi-to-meaning' && (
                       <>
-                        <div className="font-hanzi font-bold text-5xl sm:text-7xl text-slate-900 leading-tight">
+                        <div className="font-hanzi font-bold text-4xl sm:text-6xl text-slate-900 leading-tight">
                           {currentQuestion.entry.hanzi}
                         </div>
                         {showPinyin && (
@@ -818,14 +857,14 @@ export function QuizScreen({
                             pinyin={currentQuestion.entry.pinyin}
                             tones={currentQuestion.entry.tones}
                             colored={toneColors}
-                            className="text-xl sm:text-2xl justify-center"
+                            className="text-lg sm:text-2xl justify-center"
                           />
                         )}
                       </>
                     )}
 
                     {currentQuestion.kind === 'meaning-to-hanzi' && (
-                      <p className="text-2xl sm:text-4xl font-display font-extrabold text-slate-800 leading-snug max-w-xl">
+                      <p className="text-xl sm:text-3xl font-display font-extrabold text-slate-800 leading-snug max-w-xl">
                         {getDisplayMeaning(currentQuestion.entry, lang)}
                       </p>
                     )}
@@ -835,15 +874,15 @@ export function QuizScreen({
                         pinyin={currentQuestion.entry.pinyin}
                         tones={currentQuestion.entry.tones}
                         colored={toneColors}
-                        className="text-3xl sm:text-5xl justify-center"
+                        className="text-2xl sm:text-5xl justify-center"
                       />
                     )}
                   </div>
                 </Card25D>
               </motion.div>
 
-              {/* Tactile 2.5D Option Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Tactile 2.5D Option Grid (2x2 on both mobile & desktop!) */}
+              <div className="grid grid-cols-2 gap-2 sm:gap-3">
                 {currentQuestion.options.map((option, idx) => {
                   const isAnswered = selectedIndex !== null;
                   const isCorrectOption = idx === currentQuestion.correctIndex;
@@ -865,18 +904,22 @@ export function QuizScreen({
                       key={option.id}
                       data-testid="quiz-option"
                       color={buttonColor}
-                      size="lg"
+                      size="md"
                       fullWidth
                       disabled={isAnswered && !isCorrectOption && !isWrongSelected}
                       onClick={() => handleSelectOption(idx)}
                       className={[
-                        'min-h-[68px] px-5 py-3.5 text-center justify-center',
-                        isHanziChoice ? 'font-hanzi text-2xl sm:text-3xl' : 'text-base sm:text-lg',
+                        'min-h-[56px] sm:min-h-[68px] !px-2.5 sm:!px-5 !py-2.5 sm:!py-3.5 text-center justify-center leading-snug',
+                        isHanziChoice
+                          ? 'font-hanzi !text-xl sm:!text-3xl'
+                          : '!text-xs sm:!text-base',
                       ].join(' ')}
                     >
-                      {isHanziChoice
-                        ? option.hanzi
-                        : getDisplayMeaning(option, lang)}
+                      <span className="line-clamp-3">
+                        {isHanziChoice
+                          ? option.hanzi
+                          : getDisplayMeaning(option, lang)}
+                      </span>
                     </Button25D>
                   );
                 })}
@@ -958,9 +1001,49 @@ export function QuizScreen({
                 </aside>
               ) : (
                 <aside className="flex flex-col gap-4">
-                  <Card25D className="p-4 sm:p-5 space-y-3.5">
+                  <Card25D className="p-3.5 sm:p-5">
+                    {/* Mobile Compact Accordion Toggle Header (always open on desktop lg+) */}
+                    <button
+                      type="button"
+                      aria-expanded={mobileWordListOpen}
+                      onClick={() => {
+                        soundEngine.playPop();
+                        setMobileWordListOpen((prev) => !prev);
+                      }}
+                      className="lg:hidden w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-50 border border-orange-200 text-[#EA580C]">
+                          <ListChecks className="w-4 h-4" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-display text-sm font-extrabold text-[#1E293B] truncate">
+                            {t(lang, 'quiz.unitWordsTitle', { unit: activeUnit?.index ?? 1 })}
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-0.5 text-[11px] font-extrabold tabular-nums">
+                            <span className="text-emerald-600">{unitMasteryStats.mastered} {t(lang, 'quiz.statusMastered').toLowerCase()}</span>
+                            <span className="text-slate-300">•</span>
+                            <span className="text-amber-600">{unitMasteryStats.notMastered} {t(lang, 'quiz.statusNotMastered').toLowerCase()}</span>
+                            <span className="text-slate-300">•</span>
+                            <span className="text-slate-500">{unitMasteryStats.unseen} {t(lang, 'quiz.statusUnseen').toLowerCase()}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <ChevronDown
+                        className={`w-4 h-4 shrink-0 text-slate-500 transition-transform duration-200 ${mobileWordListOpen ? 'rotate-180' : ''}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+
+                    <div
+                      className={
+                        mobileWordListOpen
+                          ? 'mt-3 pt-3 border-t border-slate-100 space-y-3.5 lg:mt-0 lg:pt-0 lg:border-t-0'
+                          : 'hidden lg:block space-y-3.5'
+                      }
+                    >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-display text-base font-extrabold text-[#1E293B]">
+                    <span className="hidden lg:inline font-display text-base font-extrabold text-[#1E293B]">
                       {t(lang, 'quiz.unitWordsTitle', { unit: activeUnit?.index ?? 1 })}
                     </span>
                     <button
@@ -1066,6 +1149,7 @@ export function QuizScreen({
                       );
                     })}
                   </div>
+                    </div>
                 </Card25D>
               </aside>
               )}
@@ -1210,8 +1294,8 @@ export function QuizScreen({
                   </span>
                 </div>
 
-                {/* Tactile 2.5D Tile Grid (2x6 on mobile, 3x4 on small tablet, 4x3 on desktop) */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3">
+                {/* Tactile 2.5D Tile Grid (3x4 compact on mobile, 4x3 on desktop — fits 1 screen!) */}
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-2.5">
                 {tiles.map((tile) => {
                   const isMatched = matchedTileIds.has(tile.tileId);
                   const isSelected = selectedTileId === tile.tileId;
@@ -1226,7 +1310,7 @@ export function QuizScreen({
                       disabled={isMatched}
                       onClick={() => handleTapTile(tile)}
                       className={[
-                        'relative min-h-[104px] sm:min-h-[124px] p-2.5 sm:p-3 rounded-2xl border-2 border-b-[5px] flex flex-col items-center justify-center text-center gap-1 transition-all duration-150 select-none',
+                        'relative min-h-[74px] sm:min-h-[96px] p-1.5 sm:p-2.5 rounded-2xl border-2 border-b-[4px] flex flex-col items-center justify-center text-center gap-0.5 transition-all duration-150 select-none',
                         isMatched
                           ? 'bg-emerald-50/70 border-emerald-200 border-b-emerald-200 text-emerald-600 opacity-40 scale-95 cursor-default'
                           : isMismatch
@@ -1238,24 +1322,24 @@ export function QuizScreen({
                     >
                       {isMatched && (
                         <Check
-                          className="w-4 h-4 text-emerald-500 absolute top-2 right-2"
+                          className="w-3.5 h-3.5 text-emerald-500 absolute top-1.5 right-1.5"
                           aria-hidden="true"
                         />
                       )}
 
                       {tile.side === 'hanzi' ? (
                         <>
-                          <span className="font-hanzi font-bold text-xl sm:text-2xl leading-tight">
+                          <span className="font-hanzi font-bold text-lg sm:text-2xl leading-tight">
                             {tile.label}
                           </span>
                           {showPinyin && tile.sublabel && (
-                            <span className="text-[11px] sm:text-xs font-bold text-slate-500">
+                            <span className="text-[10px] sm:text-xs font-bold text-slate-500 leading-tight">
                               {tile.sublabel}
                             </span>
                           )}
                         </>
                       ) : (
-                        <span className="text-xs sm:text-sm font-bold leading-snug line-clamp-3">
+                        <span className="text-[11px] sm:text-xs font-bold leading-tight line-clamp-3">
                           {tile.label}
                         </span>
                       )}
@@ -1267,9 +1351,49 @@ export function QuizScreen({
 
               {/* Right Widescreen Unit Word List for Pop Match (same as Quick Quiz!) */}
               <aside className="flex flex-col gap-4">
-                <Card25D className="p-4 sm:p-5 space-y-3.5">
+                <Card25D className="p-3.5 sm:p-5">
+                  {/* Mobile Compact Accordion Toggle Header (always open on desktop lg+) */}
+                  <button
+                    type="button"
+                    aria-expanded={mobileWordListOpen}
+                    onClick={() => {
+                      soundEngine.playPop();
+                      setMobileWordListOpen((prev) => !prev);
+                    }}
+                    className="lg:hidden w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 border border-violet-200 text-violet-600">
+                        <ListChecks className="w-4 h-4" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-display text-sm font-extrabold text-[#1E293B] truncate">
+                          {t(lang, 'quiz.unitWordsTitle', { unit: activeUnit?.index ?? 1 })}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-0.5 text-[11px] font-extrabold tabular-nums">
+                          <span className="text-emerald-600">{unitMasteryStats.mastered} {t(lang, 'quiz.statusMastered').toLowerCase()}</span>
+                          <span className="text-slate-300">•</span>
+                          <span className="text-amber-600">{unitMasteryStats.notMastered} {t(lang, 'quiz.statusNotMastered').toLowerCase()}</span>
+                          <span className="text-slate-300">•</span>
+                          <span className="text-slate-500">{unitMasteryStats.unseen} {t(lang, 'quiz.statusUnseen').toLowerCase()}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronDown
+                      className={`w-4 h-4 shrink-0 text-slate-500 transition-transform duration-200 ${mobileWordListOpen ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  <div
+                    className={
+                      mobileWordListOpen
+                        ? 'mt-3 pt-3 border-t border-slate-100 space-y-3.5 lg:mt-0 lg:pt-0 lg:border-t-0'
+                        : 'hidden lg:block space-y-3.5'
+                    }
+                  >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-display text-base font-extrabold text-[#1E293B]">
+                    <span className="hidden lg:inline font-display text-base font-extrabold text-[#1E293B]">
                       {t(lang, 'quiz.unitWordsTitle', { unit: activeUnit?.index ?? 1 })}
                     </span>
                     <button
@@ -1368,6 +1492,7 @@ export function QuizScreen({
                         </div>
                       );
                     })}
+                  </div>
                   </div>
                 </Card25D>
               </aside>

@@ -41,6 +41,7 @@ import { Card25D } from '../../components/Card25D';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { TonePinyin } from '../../components/TonePinyin';
 import { t } from '../../i18n';
+import { checkContentSafety, checkFieldsSafety } from '../../utils/contentFilter';
 
 export interface TeacherStudioScreenProps {
   lang: Lang;
@@ -84,6 +85,7 @@ export function TeacherStudioScreen({
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [showUnsavedModal, setShowUnsavedModal] = useState(false);
   const [titleError, setTitleError] = useState(false);
+  const [moderationError, setModerationError] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState(false);
 
   const [addTab, setAddTab] = useState<AddTab>('manual');
@@ -215,6 +217,29 @@ export function TeacherStudioScreen({
       setTitleError(true);
       return null;
     }
+    const deckSafety = checkFieldsSafety([
+      editingDeck.title,
+      editingDeck.description,
+      editingDeck.lessonNotes,
+      ...editingDeck.items.flatMap((it) => [
+        it.hanzi,
+        it.pinyin,
+        it.meaningVi,
+        it.meaningEn,
+        it.exampleZh,
+        it.exampleVi,
+      ]),
+    ]);
+    if (!deckSafety.allowed) {
+      soundEngine.playWrong();
+      setModerationError(
+        lang === 'vi'
+          ? `Nội dung chứa từ ngữ nhạy cảm không được phép ("${deckSafety.flaggedTerm}"). Vui lòng chỉnh sửa lại trước khi lưu.`
+          : `Content contains a restricted term ("${deckSafety.flaggedTerm}"). Please edit before saving.`,
+      );
+      return null;
+    }
+    setModerationError(null);
     setTitleError(false);
     const normalizedFolders = getDeckFolders(editingDeck);
     const finalized: TeacherDeck = {
@@ -271,6 +296,17 @@ export function TeacherStudioScreen({
     e.preventDefault();
     const trimmed = newFolderName.trim();
     if (!trimmed) return;
+    const safety = checkContentSafety(trimmed);
+    if (!safety.allowed) {
+      soundEngine.playWrong();
+      setModerationError(
+        lang === 'vi'
+          ? `Tên thư mục chứa từ ngữ nhạy cảm ("${safety.flaggedTerm}"). Vui lòng đặt tên khác.`
+          : `Folder name contains a restricted term ("${safety.flaggedTerm}").`,
+      );
+      return;
+    }
+    setModerationError(null);
     soundEngine.playPop();
     onCreateFolder(trimmed);
     setActiveFolder(trimmed);
@@ -296,6 +332,17 @@ export function TeacherStudioScreen({
     e.preventDefault();
     const trimmed = editorNewFolderName.trim();
     if (!trimmed || !editingDeck) return;
+    const safety = checkContentSafety(trimmed);
+    if (!safety.allowed) {
+      soundEngine.playWrong();
+      setModerationError(
+        lang === 'vi'
+          ? `Tên thư mục chứa từ ngữ nhạy cảm ("${safety.flaggedTerm}"). Vui lòng đặt tên khác.`
+          : `Folder name contains a restricted term ("${safety.flaggedTerm}").`,
+      );
+      return;
+    }
+    setModerationError(null);
     soundEngine.playPop();
     onCreateFolder(trimmed);
     updateDraft((prev) => ({
@@ -396,6 +443,17 @@ export function TeacherStudioScreen({
   const handleAddManualItem = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingDeck || !hanzi.trim() || !pinyin.trim() || !meaningVi.trim()) return;
+    const safety = checkFieldsSafety([hanzi, pinyin, meaningVi, exampleZh, exampleVi]);
+    if (!safety.allowed) {
+      soundEngine.playWrong();
+      setModerationError(
+        lang === 'vi'
+          ? `Từ vựng chứa nội dung nhạy cảm ("${safety.flaggedTerm}") và đã bị bộ lọc chặn.`
+          : `Vocabulary entry contains a restricted term ("${safety.flaggedTerm}") and was blocked.`,
+      );
+      return;
+    }
+    setModerationError(null);
     soundEngine.playCorrect(1);
     const newItem: TeacherDeckItem = {
       id: `item-${Date.now()}`,
@@ -443,10 +501,33 @@ export function TeacherStudioScreen({
     if (!editingDeck || !bulkText.trim()) return;
     const parsed = parseBulkCsvLines(bulkText);
     if (parsed.length === 0) return;
+    const safeItems = parsed.filter(
+      (it) =>
+        checkFieldsSafety([
+          it.hanzi,
+          it.pinyin,
+          it.meaningVi,
+          it.meaningEn,
+          it.exampleZh,
+          it.exampleVi,
+        ]).allowed,
+    );
+    const blockedCount = parsed.length - safeItems.length;
+    if (blockedCount > 0) {
+      soundEngine.playWrong();
+      setModerationError(
+        lang === 'vi'
+          ? `Đã chặn ${blockedCount} dòng chứa từ ngữ nhạy cảm.${safeItems.length > 0 ? ` Đã thêm ${safeItems.length} từ hợp lệ.` : ''}`
+          : `Blocked ${blockedCount} line(s) containing restricted content.${safeItems.length > 0 ? ` Added ${safeItems.length} valid entries.` : ''}`,
+      );
+    } else {
+      setModerationError(null);
+    }
+    if (safeItems.length === 0) return;
     soundEngine.playCorrect(1);
     updateDraft((prev) => ({
       ...prev,
-      items: [...prev.items, ...parsed],
+      items: [...prev.items, ...safeItems],
     }));
     setBulkText('');
     flashWordAdded();
@@ -807,6 +888,27 @@ export function TeacherStudioScreen({
             </Button25D>
           </div>
         </div>
+
+        {/* Content Moderation Alert Banner */}
+        {moderationError && (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-3 rounded-2xl border-2 border-rose-300 bg-rose-50 px-4 py-3 text-xs sm:text-sm font-bold text-rose-700"
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-rose-500" />
+              <span>{moderationError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setModerationError(null)}
+              aria-label="Close"
+              className="rounded-lg p-1 text-rose-500 hover:bg-rose-100 cursor-pointer shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
         {/* Full-Width 2-Column Workspace */}
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_440px] 2xl:grid-cols-[minmax(0,1fr)_500px] gap-6 items-start">
@@ -1467,6 +1569,26 @@ export function TeacherStudioScreen({
           <span>{t(lang, 'teacher.createDeck')}</span>
         </Button25D>
       </div>
+
+      {moderationError && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-2xl border-2 border-rose-300 bg-rose-50 px-4 py-3 text-xs sm:text-sm font-bold text-rose-700"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-rose-500" />
+            <span>{moderationError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setModerationError(null)}
+            aria-label="Close"
+            className="rounded-lg p-1 text-rose-500 hover:bg-rose-100 cursor-pointer shrink-0"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {!isSignedIn && (
         <div className="rounded-2xl border-2 border-sky-200 bg-sky-50/80 px-4 py-3 text-xs sm:text-sm font-bold text-sky-800">
