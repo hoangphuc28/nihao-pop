@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { AlertCircle, Loader2, RefreshCw, VolumeX, X } from 'lucide-react';
 import type { HskLevel, StudyMode, VocabEntry } from './data/types';
 import { formatHskLabel, loadHskLevel } from './data/vocabLoader';
@@ -50,6 +51,7 @@ import { DictionaryScreen } from './features/dictionary/DictionaryScreen';
 import { RoadmapScreen } from './features/roadmap/RoadmapScreen';
 import { TeacherStudioScreen } from './features/teacher/TeacherStudioScreen';
 import { CommunityDecksScreen } from './features/community/CommunityDecksScreen';
+import { AdminScreen } from './features/admin/AdminScreen';
 import { t } from './i18n';
 
 export const GUEST_TRIAL_LIMIT = 8;
@@ -74,6 +76,9 @@ function writeGuestActions(count: number): void {
 }
 
 export function App(): React.JSX.Element {
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/admin',
+  );
   const [progress, setProgress] = useState<ProgressState>(() => loadProgress());
   const [activeMode, setActiveMode] = useState<StudyMode>('home');
   const [hskEntries, setHskEntries] = useState<VocabEntry[]>([]);
@@ -97,6 +102,7 @@ export function App(): React.JSX.Element {
   const [teacherDecks, setTeacherDecks] = useState<TeacherDeck[]>(() => loadLocalTeacherDecks());
   const [deckFolders, setDeckFolders] = useState<string[]>(() => loadLocalFolders());
   const [activeCustomDeck, setActiveCustomDeck] = useState<TeacherDeck | null>(null);
+  const [activeUnitNumber, setActiveUnitNumber] = useState<number>(1);
 
   const activeLevel = progress.preferences.activeHskLevel;
   const { lang, sfxEnabled } = progress.preferences;
@@ -105,6 +111,15 @@ export function App(): React.JSX.Element {
     () => (activeCustomDeck ? deckToVocabEntries(activeCustomDeck) : hskEntries),
     [activeCustomDeck, hskEntries],
   );
+
+  // Keep /admin route synced with browser history back/forward
+  useEffect(() => {
+    const onPopState = () => {
+      setIsAdminRoute(window.location.pathname.replace(/\/+$/, '') === '/admin');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // Keep soundEngine synchronized with user preference
   useEffect(() => {
@@ -294,6 +309,7 @@ export function App(): React.JSX.Element {
 
   const handleSelectLevel = useCallback((level: HskLevel) => {
     setActiveCustomDeck(null);
+    setActiveUnitNumber(1);
     setWritingTarget(null);
     setProgress((prev) => updatePreferences(prev, { activeHskLevel: level }));
   }, []);
@@ -352,6 +368,7 @@ export function App(): React.JSX.Element {
 
   const handleJumpToLevel = useCallback((level: HskLevel) => {
     setActiveCustomDeck(null);
+    setActiveUnitNumber(1);
     setProgress((prev) => updatePreferences(prev, { activeHskLevel: level }));
     setActiveMode('study');
   }, []);
@@ -395,8 +412,11 @@ export function App(): React.JSX.Element {
 
   const handleStudyTeacherDeck = useCallback((deck: TeacherDeck) => {
     setActiveCustomDeck(deck);
+    setActiveUnitNumber(1);
     setWritingTarget(null);
-    setActiveMode('study');
+    setActiveMode((prev) =>
+      prev === 'quiz' || prev === 'tones' || prev === 'study' ? prev : 'study',
+    );
   }, []);
 
   const handleReorderTeacherDecks = useCallback((ordered: TeacherDeck[]) => {
@@ -503,6 +523,21 @@ export function App(): React.JSX.Element {
     activeMode === 'writing' ||
     activeMode === 'dictionary';
 
+  if (isAdminRoute) {
+    return (
+      <AdminScreen
+        lang={lang}
+        progress={progress}
+        localDecks={teacherDecks}
+        onRecordPractice={handleRecordPractice}
+        onExitAdmin={() => {
+          window.history.pushState({}, '', '/');
+          setIsAdminRoute(false);
+        }}
+      />
+    );
+  }
+
   return (
     <WorkspaceShell
       activeMode={activeMode}
@@ -518,6 +553,7 @@ export function App(): React.JSX.Element {
       onSelectLevel={handleSelectLevel}
       onSelectCustomDeck={(deck) => {
         setActiveCustomDeck(deck);
+        setActiveUnitNumber(1);
         setWritingTarget(null);
       }}
       onToggleLang={handleToggleLang}
@@ -573,6 +609,12 @@ export function App(): React.JSX.Element {
         </div>
       )}
 
+      <motion.div
+        key={activeMode}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.16, ease: 'easeOut' }}
+      >
       {activeMode === 'home' ? (
         <HomeScreen
           progress={progress}
@@ -645,7 +687,13 @@ export function App(): React.JSX.Element {
           {activeMode === 'study' && (
             <StudyScreen
               entries={activeEntries}
+              hskEntries={hskEntries}
               progress={progress}
+              activeUnitNumber={activeUnitNumber}
+              onSelectUnitNumber={(unit) => {
+                setActiveCustomDeck(null);
+                setActiveUnitNumber(unit);
+              }}
               onRateCard={handleRateCard}
               onJumpToWriting={handleJumpToWriting}
               onToggleShowPinyin={handleToggleShowPinyin}
@@ -660,16 +708,38 @@ export function App(): React.JSX.Element {
           {activeMode === 'quiz' && (
             <QuizScreen
               entries={activeEntries}
+              hskEntries={hskEntries}
               progress={progress}
+              activeUnitNumber={activeUnitNumber}
+              onSelectUnitNumber={(unit) => {
+                setActiveCustomDeck(null);
+                setActiveUnitNumber(unit);
+              }}
               onRecordPractice={handleRecordPractice}
+              onOpenCustomDecks={() => setActiveMode('teacher')}
+              personalDecks={teacherDecks}
+              personalFolders={deckFolders}
+              activeCustomDeckId={activeCustomDeck?.id ?? null}
+              onStudyPersonalDeck={handleStudyTeacherDeck}
               onTtsUnavailable={handleTtsUnavailable}
             />
           )}
           {activeMode === 'tones' && (
             <TonesScreen
               entries={activeEntries}
+              hskEntries={hskEntries}
               progress={progress}
+              activeUnitNumber={activeUnitNumber}
+              onSelectUnitNumber={(unit) => {
+                setActiveCustomDeck(null);
+                setActiveUnitNumber(unit);
+              }}
               onRecordPractice={handleRecordPractice}
+              onOpenCustomDecks={() => setActiveMode('teacher')}
+              personalDecks={teacherDecks}
+              personalFolders={deckFolders}
+              activeCustomDeckId={activeCustomDeck?.id ?? null}
+              onStudyPersonalDeck={handleStudyTeacherDeck}
               onTtsUnavailable={handleTtsUnavailable}
             />
           )}
@@ -694,6 +764,7 @@ export function App(): React.JSX.Element {
           )}
         </>
       )}
+      </motion.div>
     </WorkspaceShell>
   );
 }

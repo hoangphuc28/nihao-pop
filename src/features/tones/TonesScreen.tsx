@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   AudioLines,
@@ -14,14 +14,17 @@ import {
 } from 'lucide-react';
 import type { ToneNumber, VocabEntry } from '../../data/types';
 import { getDisplayMeaning } from '../../data/vocabLoader';
+import { splitIntoDecks } from '../../engine/srs';
 import {
   generateListeningQuestions,
   generateToneQuestions,
   type ListeningQuestion,
 } from '../../engine/toneFilter';
 import type { ProgressState } from '../../storage/progressStore';
+import type { TeacherDeck } from '../../storage/teacherStore';
 import { Button25D } from '../../components/Button25D';
 import { Card25D } from '../../components/Card25D';
+import { LessonBrowser } from '../../components/LessonBrowser';
 import { TONE_COLORS, TonePinyin } from '../../components/TonePinyin';
 import { soundEngine } from '../../audio/soundEngine';
 import { ttsEngine } from '../../audio/ttsEngine';
@@ -29,8 +32,16 @@ import { t } from '../../i18n';
 
 export interface TonesScreenProps {
   entries: VocabEntry[];
+  hskEntries?: VocabEntry[];
   progress: ProgressState;
+  activeUnitNumber?: number;
+  onSelectUnitNumber?: (unit: number) => void;
   onRecordPractice: (vocabId: string, correct: boolean, xpDelta?: number) => void;
+  onOpenCustomDecks?: () => void;
+  personalDecks?: TeacherDeck[];
+  personalFolders?: string[];
+  activeCustomDeckId?: string | null;
+  onStudyPersonalDeck?: (deck: TeacherDeck) => void;
   onTtsUnavailable?: () => void;
 }
 
@@ -103,20 +114,40 @@ function ToneContourSvg({ path, color, className = 'w-14 h-9' }: { path: string;
 
 export function TonesScreen({
   entries,
+  hskEntries,
   progress,
+  activeUnitNumber,
+  onSelectUnitNumber,
   onRecordPractice,
+  onOpenCustomDecks,
+  personalDecks = [],
+  personalFolders = [],
+  activeCustomDeckId = null,
+  onStudyPersonalDeck,
   onTtsUnavailable,
 }: TonesScreenProps): React.JSX.Element {
   const { lang, toneColors, autoPlayTts } = progress.preferences;
 
-  const entriesSignature = `${entries.length}:${entries[0]?.id ?? ''}:${entries[entries.length - 1]?.id ?? ''}`;
+  const decks = useMemo(() => splitIntoDecks(entries, 20), [entries]);
+  const [localUnitNumber, setLocalUnitNumber] = useState<number>(activeUnitNumber ?? 1);
+  const currentUnitNumber = activeUnitNumber ?? localUnitNumber;
+  const activeUnit = useMemo(
+    () => decks.find((d) => d.index === currentUnitNumber) ?? decks[0] ?? null,
+    [decks, currentUnitNumber],
+  );
+  const unitEntries = useMemo(
+    () => (activeUnit && activeUnit.entries.length > 0 ? activeUnit.entries : entries),
+    [activeUnit, entries],
+  );
+
+  const entriesSignature = `${entries.length}:${entries[0]?.id ?? ''}:${entries[entries.length - 1]?.id ?? ''}:u${activeUnit?.index ?? 1}`;
   const prevSignatureRef = useRef(entriesSignature);
 
   const [subTab, setSubTab] = useState<TonesSubTab>('trainer');
 
   // --- Tone Trainer State ---
   const [toneQuestions, setToneQuestions] = useState<VocabEntry[]>(() =>
-    generateToneQuestions(entries, ROUND_SIZE),
+    generateToneQuestions(unitEntries, ROUND_SIZE),
   );
   const [trainerIndex, setTrainerIndex] = useState(0);
   const [selectedTones, setSelectedTones] = useState<ToneNumber[]>([]);
@@ -127,7 +158,7 @@ export function TonesScreen({
 
   // --- Listening Quiz State ---
   const [listeningQuestions, setListeningQuestions] = useState<ListeningQuestion[]>(() =>
-    generateListeningQuestions(entries, ROUND_SIZE),
+    generateListeningQuestions(unitEntries, ROUND_SIZE),
   );
   const [listeningIndex, setListeningIndex] = useState(0);
   const [selectedOptionIndex, setSelectedOptionIndex] = useState<number | null>(null);
@@ -136,23 +167,23 @@ export function TonesScreen({
   const [listeningComplete, setListeningComplete] = useState(false);
 
   const startNewTrainerRound = useCallback(() => {
-    setToneQuestions(generateToneQuestions(entries, ROUND_SIZE));
+    setToneQuestions(generateToneQuestions(unitEntries, ROUND_SIZE));
     setTrainerIndex(0);
     setSelectedTones([]);
     setTrainerResult(null);
     setTrainerCorrectCount(0);
     setTrainerXp(0);
     setTrainerComplete(false);
-  }, [entries]);
+  }, [unitEntries]);
 
   const startNewListeningRound = useCallback(() => {
-    setListeningQuestions(generateListeningQuestions(entries, ROUND_SIZE));
+    setListeningQuestions(generateListeningQuestions(unitEntries, ROUND_SIZE));
     setListeningIndex(0);
     setSelectedOptionIndex(null);
     setListeningCorrectCount(0);
     setListeningXp(0);
     setListeningComplete(false);
-  }, [entries]);
+  }, [unitEntries]);
 
   useEffect(() => {
     if (prevSignatureRef.current !== entriesSignature) {
@@ -401,7 +432,7 @@ export function TonesScreen({
               </div>
 
               {/* Tone Slots */}
-              <div className="flex items-center justify-center gap-4">
+              <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-4">
                 {currentTrainerEntry.tones.map((expectedTone, slotIdx) => {
                   const picked = selectedTones[slotIdx];
                   const pickedMeta = TONE_OPTIONS.find((m) => m.tone === picked);
@@ -413,7 +444,7 @@ export function TonesScreen({
                       key={slotIdx}
                       data-testid={`tone-slot-${slotIdx}`}
                       className={[
-                        'w-24 h-24 rounded-2xl border-2 border-b-4 flex flex-col items-center justify-center transition-all',
+                        'w-16 h-16 sm:w-24 sm:h-24 rounded-2xl border-2 border-b-4 flex flex-col items-center justify-center transition-all',
                         isGraded
                           ? slotCorrect
                             ? 'bg-emerald-50 border-emerald-400 text-emerald-700'
@@ -697,6 +728,24 @@ export function TonesScreen({
           ) : null}
         </>
       )}
+
+      {/* Unified Lesson & Personal Deck Browser (HSK lessons ALWAYS stay visible!) */}
+      <LessonBrowser
+        lang={lang}
+        hskEntries={hskEntries ?? entries}
+        progress={progress}
+        activeUnitNumber={activeUnit?.index ?? 1}
+        isCustomDeckActive={Boolean(activeCustomDeckId)}
+        activeCustomDeckId={activeCustomDeckId}
+        personalDecks={personalDecks}
+        personalFolders={personalFolders}
+        onSelectHskUnit={(unitIdx) => {
+          setLocalUnitNumber(unitIdx);
+          onSelectUnitNumber?.(unitIdx);
+        }}
+        onStudyPersonalDeck={onStudyPersonalDeck}
+        onOpenCustomDecks={onOpenCustomDecks}
+      />
     </div>
   );
 }

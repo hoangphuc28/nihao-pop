@@ -133,12 +133,15 @@ function pickOptions(
   return { options, correctIndex };
 }
 
+export type QuizOrderMode = 'random' | 'linear';
+
 export function generateQuizQuestions(
   entries: VocabEntry[],
   cards: Record<string, WordProgress>,
   count: number = 10,
   rng: () => number = Math.random,
   lang: Lang = 'vi',
+  orderMode: QuizOrderMode = 'random',
 ): QuizQuestion[] {
   const safeCount = Math.floor(count);
   if (entries.length === 0 || safeCount <= 0) {
@@ -151,18 +154,37 @@ export function generateQuizQuestions(
   const uniqueEntries =
     lang === 'vi' && viOnly.length >= Math.min(4, allUnique.length) ? viOnly : allUnique;
 
-  const priorityPool: VocabEntry[] = [];
-  const otherPool: VocabEntry[] = [];
+  let ordered: VocabEntry[];
+  if (orderMode === 'linear') {
+    // Sequential 1 -> N order through the lesson
+    ordered = [...uniqueEntries];
+  } else {
+    // 3-tier priority ordering:
+    // Tier 1: Weak / missed / due unmastered words (highest priority — pushed to front!)
+    // Tier 2: Unseen or currently learning words (not yet mastered)
+    // Tier 3: Already mastered words (reviewed last)
+    const weakPriorityPool: VocabEntry[] = [];
+    const learningOrNewPool: VocabEntry[] = [];
+    const masteredPool: VocabEntry[] = [];
 
-  for (const entry of uniqueEntries) {
-    if (isPriorityWord(cards[entry.id])) {
-      priorityPool.push(entry);
-    } else {
-      otherPool.push(entry);
+    for (const entry of uniqueEntries) {
+      const card = cards[entry.id];
+      if (isPriorityWord(card) || (card && card.wrongCount > 0 && card.status !== 'mastered')) {
+        weakPriorityPool.push(entry);
+      } else if (!card || card.status !== 'mastered') {
+        learningOrNewPool.push(entry);
+      } else {
+        masteredPool.push(entry);
+      }
     }
+
+    ordered = [
+      ...shuffle(weakPriorityPool, rng),
+      ...shuffle(learningOrNewPool, rng),
+      ...shuffle(masteredPool, rng),
+    ];
   }
 
-  const ordered = [...shuffle(priorityPool, rng), ...shuffle(otherPool, rng)];
   const selected = ordered.slice(0, Math.min(safeCount, ordered.length));
 
   return selected.map((entry, index) => {

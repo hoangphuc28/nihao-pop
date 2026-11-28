@@ -9,7 +9,6 @@ import {
   Globe,
   Layers,
   Map as MapIcon,
-  MessageCircle,
   PenTool,
   Sparkles,
   Target,
@@ -72,14 +71,6 @@ const MODE_TILES: readonly ModeTile[] = [
     Icon: PenTool,
     badgeClass: 'bg-sky-100 text-[#0284C7] border-sky-200',
     hoverBorder: 'hover:border-[#38BDF8]',
-  },
-  {
-    mode: 'dialogue',
-    titleKey: 'nav.dialogue',
-    descKey: 'home.dialogueDesc',
-    Icon: MessageCircle,
-    badgeClass: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-    hoverBorder: 'hover:border-[#10B981]',
   },
   {
     mode: 'dictionary',

@@ -145,10 +145,10 @@ describe('StudyScreen', () => {
     expect(duePill).toHaveTextContent('2');
     expect(duePill).toHaveAttribute('aria-pressed', 'true');
 
-    const unit1Pill = screen.getByRole('button', { name: /Unit 1/i });
+    const unit1Pill = screen.getByRole('button', { name: /Bài 1/i });
     expect(unit1Pill).toBeInTheDocument();
     expect(unit1Pill).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('button', { name: /Unit 2/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Bài 2/i })).toBeInTheDocument();
     // Defaults to Due queue when due cards exist
     expect(within(screen.getByTestId('study-flashcard')).getByText('你好')).toBeInTheDocument();
   });

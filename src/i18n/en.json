@@ -228,11 +228,24 @@
     "studyUnit1": "Study Level Deck",
     "createCustomDeck": "Create New Deck",
     "shortcutsHint": "Shortcuts: Space flip · 1/2/3 rate · A audio",
-    "cardProgress": "{current} / {total}"
+    "cardProgress": "{current} / {total}",
+    "lessonLabel": "Unit {index}",
+    "lessonCount": "{count} Units",
+    "flipToRateHint": "Flip card to rate your recall"
   },
   "quiz": {
     "quickQuiz": "Quick Quiz",
     "popMatch": "Pop Match",
+    "mixedTest": "Mixed Test",
+    "mixedSubtitle": "Pick multiple lessons or personal decks to mix into one unified test",
+    "mixedPickLessons": "1. Select lessons & decks to mix",
+    "mixedPickCount": "2. Number of questions",
+    "mixedCountAll": "All",
+    "mixedSelectedSummary": "{sources} selected · {words} words",
+    "mixedStartBtn": "Start Mixed Test ({count} questions)",
+    "mixedNeedSource": "Select at least 1 lesson or deck (minimum 2 words).",
+    "mixedChangeSelection": "Change Selection",
+    "mixedNewRound": "New Mixed Round",
     "combo": "{count}x Combo",
     "questionProgress": "Question {current} / {total}",
     "roundComplete": "Round Complete!",
@@ -243,7 +256,17 @@
     "matchComplete": "All pairs matched!",
     "hanziToMeaning": "Hanzi → Meaning",
     "meaningToHanzi": "Meaning → Hanzi",
-    "pinyinToHanzi": "Pinyin → Hanzi"
+    "pinyinToHanzi": "Pinyin → Hanzi",
+    "unitWordsTitle": "Unit {unit} Words",
+    "statusMastered": "Mastered",
+    "statusNotMastered": "Learning",
+    "statusUnseen": "Unseen",
+    "showMeanings": "Show meanings",
+    "hideMeanings": "Hide meanings",
+    "practiceWeakWords": "Drill {count} unmastered",
+    "nextUnit": "Next Lesson (Unit {unit})",
+    "modeLinear": "Linear",
+    "modeRandom": "Random"
   },
   "tones": {
     "toneTrainer": "Tone Trainer",
@@ -292,7 +315,12 @@
     "markMastered": "Mark Mastered",
     "unmarkMastered": "Unmark Mastered",
     "noResults": "No matching words found.",
-    "selectEntry": "Select an entry to view details"
+    "selectEntry": "Select an entry to view details",
+    "examplesTitle": "Example Sentences",
+    "loadingExamples": "Loading examples...",
+    "noExamples": "No example sentences available yet.",
+    "prevWord": "Previous",
+    "nextWord": "Next"
   },
   "dialogue": {
     "title": "Listening & Speaking",

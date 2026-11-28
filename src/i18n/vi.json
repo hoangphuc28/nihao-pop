@@ -35,7 +35,7 @@
     "reviewDueNow": "Ôn ngay {count} từ đến hạn",
     "chooseMode": "Chọn chế độ học",
     "chooseHsk": "Chọn nhanh cấp độ HSK",
-    "studyDesc": "Lật thẻ SRS 2.5D lặp lại ngắt quãng theo từng Unit 20 từ",
+    "studyDesc": "Lật thẻ SRS 2.5D lặp lại ngắt quãng theo từng bài 20 từ",
     "quizDesc": "Trắc nghiệm nhanh 10 câu & mini-game Ghép thẻ Pop",
     "tonesDesc": "Luyện nghe phân biệt 4 thanh điệu tiếng Trung chuẩn",
     "writingDesc": "Xem thứ tự nét động & tự tập viết trên ô chữ điền",
@@ -228,11 +228,24 @@
     "studyUnit1": "Học bộ thẻ cấp độ",
     "createCustomDeck": "Tạo bộ từ mới",
     "shortcutsHint": "Phím tắt: Space lật thẻ · 1/2/3 đánh giá · A nghe lại",
-    "cardProgress": "{current} / {total}"
+    "cardProgress": "{current} / {total}",
+    "lessonLabel": "Bài {index}",
+    "lessonCount": "{count} bài",
+    "flipToRateHint": "Chạm vào thẻ hoặc bấm Space để xem nghĩa"
   },
   "quiz": {
     "quickQuiz": "Kiểm tra nhanh",
     "popMatch": "Ghép thẻ Pop",
+    "mixedTest": "Ôn tổng hợp",
+    "mixedSubtitle": "Chọn nhiều bài hoặc bộ từ cá nhân để trộn thành 1 bài kiểm tra duy nhất",
+    "mixedPickLessons": "1. Chọn bài học & bộ từ muốn trộn",
+    "mixedPickCount": "2. Số câu muốn làm",
+    "mixedCountAll": "Tất cả",
+    "mixedSelectedSummary": "Đã chọn {sources} nguồn · {words} từ",
+    "mixedStartBtn": "Bắt đầu ôn tổng hợp ({count} câu)",
+    "mixedNeedSource": "Hãy chọn ít nhất 1 bài học hoặc bộ từ (tối thiểu 2 từ).",
+    "mixedChangeSelection": "Chọn lại bài",
+    "mixedNewRound": "Trộn đề mới",
     "combo": "Combo x{count}",
     "questionProgress": "Câu {current} / {total}",
     "roundComplete": "Hoàn thành vòng chơi!",
@@ -243,7 +256,17 @@
     "matchComplete": "Ghép xong tất cả cặp từ!",
     "hanziToMeaning": "Chữ Hán → Nghĩa",
     "meaningToHanzi": "Nghĩa → Chữ Hán",
-    "pinyinToHanzi": "Pinyin → Chữ Hán"
+    "pinyinToHanzi": "Pinyin → Chữ Hán",
+    "unitWordsTitle": "Từ trong Bài {unit}",
+    "statusMastered": "Đã thuộc",
+    "statusNotMastered": "Chưa thuộc",
+    "statusUnseen": "Chưa học",
+    "showMeanings": "Hiện nghĩa",
+    "hideMeanings": "Ẩn nghĩa",
+    "practiceWeakWords": "Ôn {count} từ chưa thuộc",
+    "nextUnit": "Học bài tiếp theo (Bài {unit})",
+    "modeLinear": "Tuyến tính",
+    "modeRandom": "Ngẫu nhiên"
   },
   "tones": {
     "toneTrainer": "Luyện thanh điệu",
@@ -292,7 +315,12 @@
     "markMastered": "Đánh dấu đã thuộc",
     "unmarkMastered": "Bỏ đánh dấu đã thuộc",
     "noResults": "Không tìm thấy từ phù hợp.",
-    "selectEntry": "Chọn một từ để xem chi tiết"
+    "selectEntry": "Chọn một từ để xem chi tiết",
+    "examplesTitle": "Ví dụ thực tế",
+    "loadingExamples": "Đang tải câu ví dụ...",
+    "noExamples": "Chưa có câu ví dụ cho từ này.",
+    "prevWord": "Từ trước",
+    "nextWord": "Từ tiếp theo"
   },
   "dialogue": {
     "title": "Luyện Nghe & Giao tiếp",

@@ -1,11 +1,17 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  ArrowLeft,
+  ArrowRight,
   Check,
   Clock,
+  Eye,
+  EyeOff,
   Flame,
+  Folder,
   Grid2x2,
   RotateCcw,
+  Shuffle,
   Sparkles,
   Trophy,
   Volume2,
@@ -13,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { VocabEntry } from '../../data/types';
 import { getDisplayMeaning } from '../../data/vocabLoader';
+import { splitIntoDecks } from '../../engine/srs';
 import {
   generateMatchBoard,
   generateQuizQuestions,
@@ -21,8 +28,10 @@ import {
   type QuizQuestion,
 } from '../../engine/quizGenerator';
 import type { ProgressState } from '../../storage/progressStore';
+import { deckToVocabEntries, type TeacherDeck } from '../../storage/teacherStore';
 import { Button25D, type ButtonColor } from '../../components/Button25D';
 import { Card25D } from '../../components/Card25D';
+import { LessonBrowser } from '../../components/LessonBrowser';
 import { TonePinyin } from '../../components/TonePinyin';
 import { soundEngine } from '../../audio/soundEngine';
 import { ttsEngine } from '../../audio/ttsEngine';
@@ -30,12 +39,21 @@ import { t } from '../../i18n';
 
 export interface QuizScreenProps {
   entries: VocabEntry[];
+  hskEntries?: VocabEntry[];
   progress: ProgressState;
+  activeUnitNumber?: number;
+  onSelectUnitNumber?: (unit: number) => void;
   onRecordPractice: (vocabId: string, correct: boolean, xpDelta?: number) => void;
+  onOpenCustomDecks?: () => void;
+  personalDecks?: TeacherDeck[];
+  personalFolders?: string[];
+  activeCustomDeckId?: string | null;
+  onStudyPersonalDeck?: (deck: TeacherDeck) => void;
   onTtsUnavailable?: () => void;
 }
 
-type QuizSubTab = 'quick' | 'match';
+type QuizSubTab = 'quick' | 'match' | 'mixed';
+type MixedCountOption = 10 | 20 | 30 | 'all';
 
 const SPRING_TRANSITION = {
   type: 'spring' as const,
@@ -43,7 +61,6 @@ const SPRING_TRANSITION = {
   damping: 26,
 };
 
-const QUICK_QUIZ_COUNT = 10;
 const MATCH_PAIR_COUNT = 6;
 const FEEDBACK_ADVANCE_MS = 750;
 const MISMATCH_FLASH_MS = 450;
@@ -62,21 +79,103 @@ function getQuizKindLabelKey(kind: QuizKind): string {
 
 export function QuizScreen({
   entries,
+  hskEntries,
   progress,
+  activeUnitNumber,
+  onSelectUnitNumber,
   onRecordPractice,
+  onOpenCustomDecks,
+  personalDecks = [],
+  personalFolders = [],
+  activeCustomDeckId = null,
+  onStudyPersonalDeck,
   onTtsUnavailable,
 }: QuizScreenProps): React.JSX.Element {
   const { lang, showPinyin, toneColors, autoPlayTts } = progress.preferences;
 
-  const entriesSignature = `${entries.length}:${entries[0]?.id ?? ''}:${entries[entries.length - 1]?.id ?? ''}`;
+  const decks = useMemo(() => splitIntoDecks(entries, 20), [entries]);
+  const [localUnitNumber, setLocalUnitNumber] = useState<number>(activeUnitNumber ?? 1);
+  const [showWordListMeanings, setShowWordListMeanings] = useState<boolean>(false);
+
+  const currentUnitNumber = activeUnitNumber ?? localUnitNumber;
+  const activeUnit = useMemo(
+    () => decks.find((d) => d.index === currentUnitNumber) ?? decks[0] ?? null,
+    [decks, currentUnitNumber],
+  );
+  const unitEntries = useMemo(
+    () => (activeUnit && activeUnit.entries.length > 0 ? activeUnit.entries : entries),
+    [activeUnit, entries],
+  );
+  // Ensure at least 4 entries for 4-choice options if a tiny last unit has <4 words
+  const quizPool = useMemo(
+    () => (unitEntries.length >= 4 ? unitEntries : entries),
+    [unitEntries, entries],
+  );
+  const roundQuestionCount = Math.max(1, unitEntries.length);
+
+  const unitMasteryStats = useMemo(() => {
+    let mastered = 0;
+    let notMastered = 0;
+    let unseen = 0;
+    for (const entry of unitEntries) {
+      const st = progress.cards[entry.id]?.status;
+      if (st === 'mastered') mastered += 1;
+      else if (st === 'learning') notMastered += 1;
+      else unseen += 1;
+    }
+    return { mastered, notMastered, unseen };
+  }, [unitEntries, progress.cards]);
+
+  const unmasteredUnitEntries = useMemo(
+    () => unitEntries.filter((e) => progress.cards[e.id]?.status !== 'mastered'),
+    [unitEntries, progress.cards],
+  );
+
+  const entriesSignature = `${entries.length}:${entries[0]?.id ?? ''}:${entries[entries.length - 1]?.id ?? ''}:u${activeUnit?.index ?? 1}`;
   const prevSignatureRef = useRef(entriesSignature);
   const prevLangRef = useRef(lang);
 
   const [subTab, setSubTab] = useState<QuizSubTab>('quick');
 
-  // --- Quick Quiz State ---
+  // --- Mixed Test (Ôn tổng hợp) Builder State ---
+  const hskDecks = useMemo(() => splitIntoDecks(hskEntries ?? entries, 20), [hskEntries, entries]);
+  const [selectedMixUnits, setSelectedMixUnits] = useState<Set<number>>(() => new Set([1]));
+  const [selectedMixDeckIds, setSelectedMixDeckIds] = useState<Set<string>>(() => new Set());
+  const [mixedCountOption, setMixedCountOption] = useState<MixedCountOption>(20);
+  const [mixedActive, setMixedActive] = useState<boolean>(false);
+
+  const mixedPool = useMemo(() => {
+    const collected: VocabEntry[] = [];
+    const seenIds = new Set<string>();
+    for (const d of hskDecks) {
+      if (!selectedMixUnits.has(d.index)) continue;
+      for (const e of d.entries) {
+        if (!seenIds.has(e.id)) {
+          seenIds.add(e.id);
+          collected.push(e);
+        }
+      }
+    }
+    for (const deck of personalDecks) {
+      if (!selectedMixDeckIds.has(deck.id)) continue;
+      for (const e of deckToVocabEntries(deck)) {
+        if (!seenIds.has(e.id)) {
+          seenIds.add(e.id);
+          collected.push(e);
+        }
+      }
+    }
+    return collected;
+  }, [hskDecks, selectedMixUnits, personalDecks, selectedMixDeckIds]);
+
+  const mixedTargetCount =
+    mixedCountOption === 'all'
+      ? mixedPool.length
+      : Math.min(mixedCountOption, mixedPool.length);
+
+  // --- Quick Quiz State (always linear 1 -> N by default!) ---
   const [questions, setQuestions] = useState<QuizQuestion[]>(() =>
-    generateQuizQuestions(entries, progress.cards, QUICK_QUIZ_COUNT, Math.random, lang),
+    generateQuizQuestions(quizPool, progress.cards, roundQuestionCount, Math.random, lang, 'linear'),
   );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -87,7 +186,7 @@ export function QuizScreen({
 
   // --- Pop Match State ---
   const [tiles, setTiles] = useState<MatchTile[]>(() =>
-    generateMatchBoard(entries, lang, MATCH_PAIR_COUNT),
+    generateMatchBoard(quizPool, lang, MATCH_PAIR_COUNT),
   );
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
   const [matchedTileIds, setMatchedTileIds] = useState<Set<string>>(() => new Set());
@@ -115,26 +214,78 @@ export function QuizScreen({
     };
   }, [clearTimers]);
 
-  const startNewQuickRound = useCallback(() => {
+  const startNewQuickRound = useCallback(
+    (onlyWeak = false) => {
+      clearTimers();
+      const targetPool =
+        onlyWeak && unmasteredUnitEntries.length >= 4
+          ? unmasteredUnitEntries
+          : quizPool;
+      const targetCount = onlyWeak
+        ? Math.max(1, unmasteredUnitEntries.length)
+        : roundQuestionCount;
+      setQuestions(
+        generateQuizQuestions(
+          targetPool,
+          progress.cards,
+          targetCount,
+          Math.random,
+          lang,
+          onlyWeak ? 'random' : 'linear',
+        ),
+      );
+      setCurrentIndex(0);
+      setSelectedIndex(null);
+      setCombo(0);
+      setCorrectCount(0);
+      setXpEarned(0);
+      setIsQuizComplete(false);
+    },
+    [
+      clearTimers,
+      quizPool,
+      unmasteredUnitEntries,
+      roundQuestionCount,
+      progress.cards,
+      lang,
+    ],
+  );
+
+  const startMixedRound = useCallback(() => {
+    if (mixedPool.length < 2) return;
     clearTimers();
-    setQuestions(generateQuizQuestions(entries, progress.cards, QUICK_QUIZ_COUNT, Math.random, lang));
+    const targetCount =
+      mixedCountOption === 'all'
+        ? mixedPool.length
+        : Math.min(mixedCountOption, mixedPool.length);
+    setQuestions(
+      generateQuizQuestions(
+        mixedPool,
+        progress.cards,
+        targetCount,
+        Math.random,
+        lang,
+        'random',
+      ),
+    );
     setCurrentIndex(0);
     setSelectedIndex(null);
     setCombo(0);
     setCorrectCount(0);
     setXpEarned(0);
     setIsQuizComplete(false);
-  }, [clearTimers, entries, progress.cards, lang]);
+    setMixedActive(true);
+  }, [clearTimers, mixedPool, mixedCountOption, progress.cards, lang]);
 
   const startNewMatchRound = useCallback(() => {
     clearTimers();
-    setTiles(generateMatchBoard(entries, lang, MATCH_PAIR_COUNT));
+    setTiles(generateMatchBoard(quizPool, lang, MATCH_PAIR_COUNT));
     setSelectedTileId(null);
     setMatchedTileIds(new Set());
     setMismatchTileIds(new Set());
     setElapsedSeconds(0);
     setIsMatchComplete(false);
-  }, [clearTimers, entries, lang]);
+  }, [clearTimers, quizPool, lang]);
 
   // Reset both games cleanly when switching HSK level
   useEffect(() => {
@@ -199,8 +350,14 @@ export function QuizScreen({
       }
 
       setSubTab(nextTab);
+      if (nextTab === 'quick') {
+        setMixedActive(false);
+        startNewQuickRound(false);
+      } else if (nextTab === 'mixed') {
+        setMixedActive(false);
+      }
     },
-    [subTab, currentIndex, questions.length],
+    [subTab, currentIndex, questions.length, startNewQuickRound],
   );
 
   const currentQuestion = questions[currentIndex] ?? null;
@@ -340,26 +497,26 @@ export function QuizScreen({
 
   return (
     <section className="w-full max-w-6xl mx-auto flex flex-col gap-5">
-      {/* Top 2-Pill Sub-Tab Switcher (full-width on mobile, centered on desktop) */}
+      {/* Top 3-Tab Sub-Mode Switcher: Quick Quiz | Pop Match | Mixed Test */}
       <div className="flex items-center justify-center">
         <div
           role="group"
           aria-label="Quiz modes"
-          className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center gap-2 p-1.5 rounded-2xl bg-white/85 backdrop-blur-md border-2 border-slate-200/90 shadow-sm"
+          className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-white/85 backdrop-blur-md border-2 border-slate-200/90 shadow-sm"
         >
           <button
             type="button"
             aria-pressed={subTab === 'quick'}
             onClick={() => handleSwitchTab('quick')}
             className={[
-              'inline-flex items-center justify-center gap-2 px-3 sm:px-5 py-2.5 sm:py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
+              'inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-5 py-2.5 sm:py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-xs sm:text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
               subTab === 'quick'
                 ? 'bg-[#FF7A59] border-[#EA580C] text-white bevel-25d'
                 : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-100',
             ].join(' ')}
           >
             <Zap className="w-4 h-4 shrink-0" />
-            <span>{t(lang, 'quiz.quickQuiz')}</span>
+            <span className="truncate">{t(lang, 'quiz.quickQuiz')}</span>
           </button>
 
           <button
@@ -367,21 +524,235 @@ export function QuizScreen({
             aria-pressed={subTab === 'match'}
             onClick={() => handleSwitchTab('match')}
             className={[
-              'inline-flex items-center justify-center gap-2 px-3 sm:px-5 py-2.5 sm:py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
+              'inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-5 py-2.5 sm:py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-xs sm:text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
               subTab === 'match'
                 ? 'bg-[#8B5CF6] border-[#6D28D9] text-white bevel-25d'
                 : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-100',
             ].join(' ')}
           >
             <Grid2x2 className="w-4 h-4 shrink-0" />
-            <span>{t(lang, 'quiz.popMatch')}</span>
+            <span className="truncate">{t(lang, 'quiz.popMatch')}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={subTab === 'mixed'}
+            onClick={() => handleSwitchTab('mixed')}
+            className={[
+              'inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-5 py-2.5 sm:py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-xs sm:text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
+              subTab === 'mixed'
+                ? 'bg-[#10B981] border-[#059669] text-white bevel-25d'
+                : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-100',
+            ].join(' ')}
+          >
+            <Shuffle className="w-4 h-4 shrink-0" />
+            <span className="truncate">{t(lang, 'quiz.mixedTest')}</span>
           </button>
         </div>
       </div>
 
-      {/* MODE A: QUICK QUIZ */}
-      {subTab === 'quick' && (
+      {/* MODE C: MIXED TEST BUILDER (simple 2-step picker) */}
+      {subTab === 'mixed' && !mixedActive && (
+        <Card25D className="p-5 sm:p-7 space-y-6">
+          <div className="space-y-1">
+            <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#1E293B] flex items-center gap-2">
+              <Shuffle className="w-6 h-6 text-[#10B981]" />
+              <span>{t(lang, 'quiz.mixedTest')}</span>
+            </h2>
+            <p className="text-xs sm:text-sm font-semibold text-slate-500">
+              {t(lang, 'quiz.mixedSubtitle')}
+            </p>
+          </div>
+
+          {/* Step 1: Select HSK Lessons & Personal Decks */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs sm:text-sm font-extrabold text-[#1E293B]">
+                {t(lang, 'quiz.mixedPickLessons')}
+              </span>
+              {hskDecks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playPop();
+                    if (selectedMixUnits.size === hskDecks.length) {
+                      setSelectedMixUnits(new Set());
+                    } else {
+                      setSelectedMixUnits(new Set(hskDecks.map((d) => d.index)));
+                    }
+                  }}
+                  className="text-xs font-extrabold text-[#0284C7] hover:underline cursor-pointer"
+                >
+                  {selectedMixUnits.size === hskDecks.length
+                    ? t(lang, 'teacher.deselectAll')
+                    : t(lang, 'teacher.selectAll')}
+                </button>
+              )}
+            </div>
+
+            {hskDecks.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {hskDecks.map((deck) => {
+                  const picked = selectedMixUnits.has(deck.index);
+                  return (
+                    <button
+                      key={deck.index}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playPop();
+                        setSelectedMixUnits((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(deck.index)) next.delete(deck.index);
+                          else next.add(deck.index);
+                          return next;
+                        });
+                      }}
+                      className={[
+                        'inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs sm:text-sm font-display font-bold transition-all cursor-pointer',
+                        picked
+                          ? 'bg-[#0284C7] border-[#0369A1] text-white shadow-xs'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white hover:border-sky-300',
+                      ].join(' ')}
+                    >
+                      {picked && <Check className="w-3.5 h-3.5" />}
+                      <span>{t(lang, 'study.lessonLabel', { index: deck.index })}</span>
+                      <span className={picked ? 'text-[11px] opacity-80' : 'text-[11px] text-slate-400'}>
+                        ({deck.entries.length})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {personalDecks.filter((d) => d.items.length > 0).length > 0 && (
+              <div className="pt-2 space-y-2">
+                <div className="text-xs font-extrabold text-violet-700 flex items-center gap-1.5">
+                  <Folder className="w-3.5 h-3.5" />
+                  <span>{t(lang, 'teacher.personalDecks')}</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {personalDecks
+                    .filter((d) => d.items.length > 0)
+                    .map((deck) => {
+                      const picked = selectedMixDeckIds.has(deck.id);
+                      return (
+                        <button
+                          key={deck.id}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playPop();
+                            setSelectedMixDeckIds((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(deck.id)) next.delete(deck.id);
+                              else next.add(deck.id);
+                              return next;
+                            });
+                          }}
+                          className={[
+                            'inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs sm:text-sm font-display font-bold transition-all cursor-pointer',
+                            picked
+                              ? 'bg-[#8B5CF6] border-[#6D28D9] text-white shadow-xs'
+                              : 'bg-violet-50/60 border-violet-200 text-violet-800 hover:bg-violet-100',
+                          ].join(' ')}
+                        >
+                          {picked && <Check className="w-3.5 h-3.5" />}
+                          <span className="truncate max-w-[180px]">
+                            {deck.title || (lang === 'vi' ? 'Bộ từ mới' : 'New Deck')}
+                          </span>
+                          <span className={picked ? 'text-[11px] opacity-80' : 'text-[11px] text-violet-500'}>
+                            ({deck.items.length})
+                          </span>
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Step 2: Question Count + 1-Click Start */}
+          <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-2">
+              <span className="block text-xs sm:text-sm font-extrabold text-[#1E293B]">
+                {t(lang, 'quiz.mixedPickCount')}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {([10, 20, 30, 'all'] as const).map((opt) => {
+                  const active = mixedCountOption === opt;
+                  return (
+                    <button
+                      key={String(opt)}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playPop();
+                        setMixedCountOption(opt);
+                      }}
+                      className={[
+                        'rounded-xl border-2 px-3.5 py-1.5 text-xs sm:text-sm font-extrabold transition-colors cursor-pointer',
+                        active
+                          ? 'bg-[#1E293B] border-[#0F172A] text-white'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300',
+                      ].join(' ')}
+                    >
+                      {opt === 'all' ? t(lang, 'quiz.mixedCountAll') : `${opt}`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:items-end gap-2">
+              <span className="text-xs font-extrabold text-slate-500">
+                {mixedPool.length >= 2
+                  ? t(lang, 'quiz.mixedSelectedSummary', {
+                      sources: selectedMixUnits.size + selectedMixDeckIds.size,
+                      words: mixedPool.length,
+                    })
+                  : t(lang, 'quiz.mixedNeedSource')}
+              </span>
+              <Button25D
+                color="mint"
+                size="lg"
+                disabled={mixedPool.length < 2}
+                onClick={startMixedRound}
+              >
+                <Shuffle className="w-4 h-4" />
+                <span>
+                  {t(lang, 'quiz.mixedStartBtn', { count: Math.max(0, mixedTargetCount) })}
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </Button25D>
+            </div>
+          </div>
+        </Card25D>
+      )}
+
+      {/* MODE A: QUICK QUIZ (linear 1->N) OR ACTIVE MIXED TEST (random priority) */}
+      {(subTab === 'quick' || (subTab === 'mixed' && mixedActive)) && (
         <>
+          {subTab === 'mixed' && mixedActive && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playPop();
+                  clearTimers();
+                  setMixedActive(false);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-slate-200 px-3 py-1.5 text-xs font-extrabold text-slate-600 hover:border-slate-300 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>{t(lang, 'quiz.mixedChangeSelection')}</span>
+              </button>
+              <span className="rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-extrabold text-emerald-700">
+                {t(lang, 'quiz.mixedSelectedSummary', {
+                  sources: selectedMixUnits.size + selectedMixDeckIds.size,
+                  words: mixedPool.length,
+                })}
+              </span>
+            </div>
+          )}
           {!isQuizComplete && currentQuestion ? (
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_290px] gap-6 items-start">
               <div className="flex flex-col gap-4">
@@ -417,7 +788,7 @@ export function QuizScreen({
                 transition={SPRING_TRANSITION}
               >
                 <Card25D className="p-6 sm:p-8 flex flex-col gap-5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-50 border border-sky-200/80 text-sky-700 text-xs font-extrabold">
                       {t(lang, getQuizKindLabelKey(currentQuestion.kind))}
                     </span>
@@ -512,62 +883,192 @@ export function QuizScreen({
               </div>
               </div>
 
-              {/* Right Widescreen Live Quiz Stats Panel */}
-              <aside className="hidden lg:flex flex-col gap-4">
-                <Card25D className="p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-display text-base font-extrabold text-[#1E293B]">
-                      {t(lang, 'quiz.quickQuiz')}
-                    </span>
-                    <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-extrabold text-amber-700">
-                      +{xpEarned} XP
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="rounded-2xl bg-emerald-50 border border-emerald-200/80 p-3 text-center">
-                      <div className="font-display text-2xl font-extrabold text-[#059669] tabular-nums">
-                        {currentIndex > 0
-                          ? Math.round((correctCount / Math.max(1, currentIndex + (selectedIndex !== null ? 1 : 0))) * 100)
-                          : 100}%
-                      </div>
-                      <div className="text-[11px] font-bold text-slate-500">
-                        {t(lang, 'quiz.accuracy')}
-                      </div>
-                    </div>
-                    <div className="rounded-2xl bg-orange-50 border border-orange-200/80 p-3 text-center">
-                      <div className="font-display text-2xl font-extrabold text-[#EA580C] tabular-nums">
-                        x{combo}
-                      </div>
-                      <div className="text-[11px] font-bold text-slate-500">Combo</div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-extrabold text-slate-500">
-                      <span>Progress</span>
-                      <span className="tabular-nums">
-                        {currentIndex + 1}/{questions.length}
+              {/* Right Sidebar: Live Score/Accuracy Card for Mixed Test, or Lesson Word List for Quick Quiz */}
+              {subTab === 'mixed' ? (
+                <aside className="flex flex-col gap-4">
+                  <Card25D className="p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-display text-base font-extrabold text-[#1E293B]">
+                        {t(lang, 'quiz.mixedTest')}
+                      </span>
+                      <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-extrabold text-amber-700">
+                        +{xpEarned} XP
                       </span>
                     </div>
-                    <div className="grid grid-cols-5 gap-1.5">
-                      {questions.map((q, idx) => (
-                        <div
-                          key={`${q.entry.id}-${idx}`}
-                          className={[
-                            'h-2.5 rounded-full transition-colors',
-                            idx < currentIndex
-                              ? 'bg-[#10B981]'
-                              : idx === currentIndex
-                                ? 'bg-[#FF7A59]'
-                                : 'bg-slate-200',
-                          ].join(' ')}
-                        />
-                      ))}
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="rounded-2xl bg-emerald-50 border border-emerald-200/80 p-3 text-center">
+                        <div className="font-display text-2xl font-extrabold text-[#059669] tabular-nums">
+                          {currentIndex > 0 || selectedIndex !== null
+                            ? Math.round(
+                                (correctCount /
+                                  Math.max(1, currentIndex + (selectedIndex !== null ? 1 : 0))) *
+                                  100,
+                              )
+                            : 100}
+                          %
+                        </div>
+                        <div className="text-[11px] font-bold text-slate-500">
+                          {t(lang, 'quiz.accuracy')}
+                        </div>
+                      </div>
+                      <div className="rounded-2xl bg-sky-50 border border-sky-200/80 p-3 text-center">
+                        <div className="font-display text-2xl font-extrabold text-[#0284C7] tabular-nums">
+                          {correctCount}/{currentIndex + (selectedIndex !== null ? 1 : 0)}
+                        </div>
+                        <div className="text-[11px] font-bold text-slate-500">
+                          {lang === 'vi' ? 'Câu đúng' : 'Correct'}
+                        </div>
+                      </div>
                     </div>
+
+                    <div className="rounded-2xl bg-orange-50/80 border border-orange-200/80 px-3.5 py-2.5 flex items-center justify-between">
+                      <span className="text-xs font-extrabold text-slate-600">
+                        {lang === 'vi' ? 'Chuỗi đúng' : 'Combo'}
+                      </span>
+                      <span className="font-display text-lg font-extrabold text-[#EA580C]">
+                        x{combo}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-extrabold text-slate-500">
+                        <span>{lang === 'vi' ? 'Tiến độ' : 'Progress'}</span>
+                        <span className="tabular-nums">
+                          {currentIndex + 1}/{questions.length}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {questions.map((q, idx) => (
+                          <div
+                            key={`${q.entry.id}-${idx}`}
+                            className={[
+                              'h-2 rounded-full transition-colors',
+                              idx < currentIndex
+                                ? 'bg-[#10B981]'
+                                : idx === currentIndex
+                                  ? 'bg-[#FF7A59]'
+                                  : 'bg-slate-200',
+                            ].join(' ')}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </Card25D>
+                </aside>
+              ) : (
+                <aside className="flex flex-col gap-4">
+                  <Card25D className="p-4 sm:p-5 space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-display text-base font-extrabold text-[#1E293B]">
+                      {t(lang, 'quiz.unitWordsTitle', { unit: activeUnit?.index ?? 1 })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playPop();
+                        setShowWordListMeanings((v) => !v);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white px-2.5 py-1 text-[11px] font-extrabold text-slate-600 cursor-pointer"
+                    >
+                      {showWordListMeanings ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {showWordListMeanings
+                          ? t(lang, 'quiz.hideMeanings')
+                          : t(lang, 'quiz.showMeanings')}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Mastery Summary Pills */}
+                  <div className="grid grid-cols-3 gap-1.5 text-center">
+                    <div className="rounded-xl bg-emerald-50 border border-emerald-200/80 py-1.5 px-1">
+                      <div className="font-display text-sm font-extrabold text-emerald-700 tabular-nums">
+                        {unitMasteryStats.mastered}
+                      </div>
+                      <div className="text-[10px] font-extrabold text-emerald-600 truncate">
+                        {t(lang, 'quiz.statusMastered')}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-amber-50 border border-amber-200/80 py-1.5 px-1">
+                      <div className="font-display text-sm font-extrabold text-amber-700 tabular-nums">
+                        {unitMasteryStats.notMastered}
+                      </div>
+                      <div className="text-[10px] font-extrabold text-amber-600 truncate">
+                        {t(lang, 'quiz.statusNotMastered')}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 py-1.5 px-1">
+                      <div className="font-display text-sm font-extrabold text-slate-600 tabular-nums">
+                        {unitMasteryStats.unseen}
+                      </div>
+                      <div className="text-[10px] font-extrabold text-slate-500 truncate">
+                        {t(lang, 'quiz.statusUnseen')}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Scrollable Unit Word List */}
+                  <div className="max-h-[380px] overflow-y-auto pr-1 divide-y divide-slate-100">
+                    {unitEntries.map((entry) => {
+                      const card = progress.cards[entry.id];
+                      const status = card?.status ?? 'new';
+                      const isCurrent = currentQuestion?.entry.id === entry.id;
+                      const hasMistakes = (card?.wrongCount ?? 0) > 0 && status !== 'mastered';
+                      return (
+                        <div
+                          key={entry.id}
+                          className={[
+                            'flex items-center justify-between gap-2 py-2 px-2 rounded-xl transition-colors',
+                            isCurrent ? 'bg-orange-50/90' : '',
+                          ].join(' ')}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-hanzi font-bold text-base text-[#1E293B]">
+                                {entry.hanzi}
+                              </span>
+                              {showWordListMeanings && (
+                                <span className="text-[11px] font-bold text-slate-400 truncate">
+                                  {entry.pinyin}
+                                </span>
+                              )}
+                            </div>
+                            {showWordListMeanings && (
+                              <div className="text-[11px] font-semibold text-slate-600 truncate">
+                                {getDisplayMeaning(entry, lang)}
+                              </div>
+                            )}
+                          </div>
+                          <span
+                            className={[
+                              'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold border',
+                              status === 'mastered'
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                : hasMistakes
+                                  ? 'bg-rose-50 border-rose-200 text-rose-600'
+                                  : status === 'learning'
+                                    ? 'bg-amber-50 border-amber-200 text-amber-700'
+                                    : 'bg-slate-50 border-slate-200 text-slate-500',
+                            ].join(' ')}
+                          >
+                            {status === 'mastered'
+                              ? t(lang, 'quiz.statusMastered')
+                              : status === 'learning'
+                                ? t(lang, 'quiz.statusNotMastered')
+                                : t(lang, 'quiz.statusUnseen')}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </Card25D>
               </aside>
+              )}
             </div>
           ) : (
             /* Quick Quiz Round Complete Card */
@@ -605,17 +1106,80 @@ export function QuizScreen({
                   </div>
                 </div>
 
-                <Button25D
-                  color="coral"
-                  size="lg"
-                  onClick={() => {
-                    soundEngine.playPop();
-                    startNewQuickRound();
-                  }}
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>{t(lang, 'quiz.playAgain')}</span>
-                </Button25D>
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  {subTab === 'mixed' ? (
+                    <>
+                      <Button25D
+                        color="mint"
+                        size="lg"
+                        onClick={() => {
+                          soundEngine.playPop();
+                          startMixedRound();
+                        }}
+                      >
+                        <Shuffle className="w-4 h-4" />
+                        <span>{t(lang, 'quiz.mixedNewRound')}</span>
+                      </Button25D>
+                      <Button25D
+                        color="white"
+                        size="lg"
+                        onClick={() => {
+                          soundEngine.playPop();
+                          setMixedActive(false);
+                        }}
+                      >
+                        <ArrowLeft className="w-4 h-4" />
+                        <span>{t(lang, 'quiz.mixedChangeSelection')}</span>
+                      </Button25D>
+                    </>
+                  ) : (
+                    <>
+                      {unmasteredUnitEntries.length > 0 && unmasteredUnitEntries.length < unitEntries.length && (
+                        <Button25D
+                          color="mint"
+                          size="lg"
+                          onClick={() => {
+                            soundEngine.playPop();
+                            startNewQuickRound(true);
+                          }}
+                        >
+                          <Zap className="w-4 h-4" />
+                          <span>
+                            {t(lang, 'quiz.practiceWeakWords', { count: unmasteredUnitEntries.length })}
+                          </span>
+                        </Button25D>
+                      )}
+
+                      <Button25D
+                        color="coral"
+                        size="lg"
+                        onClick={() => {
+                          soundEngine.playPop();
+                          startNewQuickRound(false);
+                        }}
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                        <span>{t(lang, 'quiz.playAgain')}</span>
+                      </Button25D>
+
+                      {activeUnit && activeUnit.index < decks.length && (
+                        <Button25D
+                          color="sky"
+                          size="lg"
+                          onClick={() => {
+                            soundEngine.playPop();
+                            const nextUnit = activeUnit.index + 1;
+                            setLocalUnitNumber(nextUnit);
+                            onSelectUnitNumber?.(nextUnit);
+                          }}
+                        >
+                          <span>{t(lang, 'quiz.nextUnit', { unit: activeUnit.index + 1 })}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </Button25D>
+                      )}
+                    </>
+                  )}
+                </div>
               </Card25D>
             </motion.div>
           )}
@@ -626,27 +1190,28 @@ export function QuizScreen({
       {subTab === 'match' && (
         <>
           {!isMatchComplete ? (
-            <div className="flex flex-col gap-4">
-              {/* Pop Match HUD: Pairs Counter + Gentle Elapsed Timer */}
-              <div className="flex items-center justify-between gap-3 px-1">
-                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-white/90 border-2 border-slate-200 text-slate-700 text-sm font-extrabold">
-                  <Sparkles className="w-4 h-4 text-[#8B5CF6]" />
-                  <span>
-                    {t(lang, 'quiz.pairsMatched', {
-                      matched: matchedPairs,
-                      total: totalPairs,
-                    })}
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-6 items-start">
+              <div className="flex flex-col gap-4">
+                {/* Pop Match HUD: Pairs Counter + Gentle Elapsed Timer */}
+                <div className="flex items-center justify-between gap-3 px-1">
+                  <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-white/90 border-2 border-slate-200 text-slate-700 text-sm font-extrabold">
+                    <Sparkles className="w-4 h-4 text-[#8B5CF6]" />
+                    <span>
+                      {t(lang, 'quiz.pairsMatched', {
+                        matched: matchedPairs,
+                        total: totalPairs,
+                      })}
+                    </span>
                   </span>
-                </span>
 
-                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-2xl bg-white/90 border-2 border-slate-200 text-slate-600 text-sm font-extrabold tabular-nums">
-                  <Clock className="w-4 h-4 text-[#0284C7]" />
-                  <span>{formatElapsed(elapsedSeconds)}</span>
-                </span>
-              </div>
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-2xl bg-white/90 border-2 border-slate-200 text-slate-600 text-sm font-extrabold tabular-nums">
+                    <Clock className="w-4 h-4 text-[#0284C7]" />
+                    <span>{formatElapsed(elapsedSeconds)}</span>
+                  </span>
+                </div>
 
-              {/* Tactile 2.5D Tile Grid (3x4 on mobile, 4x3 on desktop) */}
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 sm:gap-3">
+                {/* Tactile 2.5D Tile Grid (2x6 on mobile, 3x4 on small tablet, 4x3 on desktop) */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3">
                 {tiles.map((tile) => {
                   const isMatched = matchedTileIds.has(tile.tileId);
                   const isSelected = selectedTileId === tile.tileId;
@@ -661,7 +1226,7 @@ export function QuizScreen({
                       disabled={isMatched}
                       onClick={() => handleTapTile(tile)}
                       className={[
-                        'relative min-h-[88px] sm:min-h-[104px] p-2.5 sm:p-3 rounded-2xl border-2 border-b-[5px] flex flex-col items-center justify-center text-center gap-1 transition-all duration-150 select-none',
+                        'relative min-h-[104px] sm:min-h-[124px] p-2.5 sm:p-3 rounded-2xl border-2 border-b-[5px] flex flex-col items-center justify-center text-center gap-1 transition-all duration-150 select-none',
                         isMatched
                           ? 'bg-emerald-50/70 border-emerald-200 border-b-emerald-200 text-emerald-600 opacity-40 scale-95 cursor-default'
                           : isMismatch
@@ -697,7 +1262,115 @@ export function QuizScreen({
                     </button>
                   );
                 })}
+                </div>
               </div>
+
+              {/* Right Widescreen Unit Word List for Pop Match (same as Quick Quiz!) */}
+              <aside className="flex flex-col gap-4">
+                <Card25D className="p-4 sm:p-5 space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-display text-base font-extrabold text-[#1E293B]">
+                      {t(lang, 'quiz.unitWordsTitle', { unit: activeUnit?.index ?? 1 })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playPop();
+                        setShowWordListMeanings((v) => !v);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white px-2.5 py-1 text-[11px] font-extrabold text-slate-600 cursor-pointer"
+                    >
+                      {showWordListMeanings ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {showWordListMeanings
+                          ? t(lang, 'quiz.hideMeanings')
+                          : t(lang, 'quiz.showMeanings')}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5 text-center">
+                    <div className="rounded-xl bg-emerald-50 border border-emerald-200/80 py-1.5 px-1">
+                      <div className="font-display text-sm font-extrabold text-emerald-700 tabular-nums">
+                        {unitMasteryStats.mastered}
+                      </div>
+                      <div className="text-[10px] font-extrabold text-emerald-600 truncate">
+                        {t(lang, 'quiz.statusMastered')}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-amber-50 border border-amber-200/80 py-1.5 px-1">
+                      <div className="font-display text-sm font-extrabold text-amber-700 tabular-nums">
+                        {unitMasteryStats.notMastered}
+                      </div>
+                      <div className="text-[10px] font-extrabold text-amber-600 truncate">
+                        {t(lang, 'quiz.statusNotMastered')}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 border border-slate-200 py-1.5 px-1">
+                      <div className="font-display text-sm font-extrabold text-slate-600 tabular-nums">
+                        {unitMasteryStats.unseen}
+                      </div>
+                      <div className="text-[10px] font-extrabold text-slate-500 truncate">
+                        {t(lang, 'quiz.statusUnseen')}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="max-h-[275px] overflow-y-auto pr-1 divide-y divide-slate-100">
+                    {unitEntries.map((entry) => {
+                      const card = progress.cards[entry.id];
+                      const status = card?.status ?? 'new';
+                      const hasMistakes = (card?.wrongCount ?? 0) > 0 && status !== 'mastered';
+                      return (
+                        <div
+                          key={entry.id}
+                          className="flex items-center justify-between gap-2 py-2 px-2 rounded-xl"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-hanzi font-bold text-base text-[#1E293B]">
+                                {entry.hanzi}
+                              </span>
+                              {showWordListMeanings && (
+                                <span className="text-[11px] font-bold text-slate-400 truncate">
+                                  {entry.pinyin}
+                                </span>
+                              )}
+                            </div>
+                            {showWordListMeanings && (
+                              <div className="text-[11px] font-semibold text-slate-600 truncate">
+                                {getDisplayMeaning(entry, lang)}
+                              </div>
+                            )}
+                          </div>
+                          <span
+                            className={[
+                              'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold border',
+                              status === 'mastered'
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                : hasMistakes
+                                  ? 'bg-rose-50 border-rose-200 text-rose-600'
+                                  : status === 'learning'
+                                    ? 'bg-amber-50 border-amber-200 text-amber-700'
+                                    : 'bg-slate-50 border-slate-200 text-slate-500',
+                            ].join(' ')}
+                          >
+                            {status === 'mastered'
+                              ? t(lang, 'quiz.statusMastered')
+                              : status === 'learning'
+                                ? t(lang, 'quiz.statusNotMastered')
+                                : t(lang, 'quiz.statusUnseen')}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Card25D>
+              </aside>
             </div>
           ) : (
             /* Pop Match Celebratory Completion Card */
@@ -739,21 +1412,59 @@ export function QuizScreen({
                   </div>
                 </div>
 
-                <Button25D
-                  color="lavender"
-                  size="lg"
-                  onClick={() => {
-                    soundEngine.playPop();
-                    startNewMatchRound();
-                  }}
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>{t(lang, 'quiz.playAgain')}</span>
-                </Button25D>
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <Button25D
+                    color="lavender"
+                    size="lg"
+                    onClick={() => {
+                      soundEngine.playPop();
+                      startNewMatchRound();
+                    }}
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>{t(lang, 'quiz.playAgain')}</span>
+                  </Button25D>
+
+                  {activeUnit && activeUnit.index < decks.length && (
+                    <Button25D
+                      color="sky"
+                      size="lg"
+                      onClick={() => {
+                        soundEngine.playPop();
+                        const nextUnit = activeUnit.index + 1;
+                        setLocalUnitNumber(nextUnit);
+                        onSelectUnitNumber?.(nextUnit);
+                      }}
+                    >
+                      <span>{t(lang, 'quiz.nextUnit', { unit: activeUnit.index + 1 })}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </Button25D>
+                  )}
+                </div>
               </Card25D>
             </motion.div>
           )}
         </>
+      )}
+
+      {/* Unified Lesson & Personal Deck Browser (hidden on Mixed Test builder for clean focus) */}
+      {subTab !== 'mixed' && (
+        <LessonBrowser
+          lang={lang}
+          hskEntries={hskEntries ?? entries}
+          progress={progress}
+          activeUnitNumber={activeUnit?.index ?? 1}
+          isCustomDeckActive={Boolean(activeCustomDeckId)}
+          activeCustomDeckId={activeCustomDeckId}
+          personalDecks={personalDecks}
+          personalFolders={personalFolders}
+          onSelectHskUnit={(unitIdx) => {
+            setLocalUnitNumber(unitIdx);
+            onSelectUnitNumber?.(unitIdx);
+          }}
+          onStudyPersonalDeck={onStudyPersonalDeck}
+          onOpenCustomDecks={onOpenCustomDecks}
+        />
       )}
     </section>
   );

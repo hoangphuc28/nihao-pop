@@ -14,7 +14,6 @@ import {
   Layers,
   Map as MapIcon,
   Menu,
-  MessageCircle,
   PenTool,
   Target,
   UserCircle2,
@@ -72,7 +71,6 @@ const SIDEBAR_CORE_NAV_ITEMS: readonly NavItemConfig[] = [
   { mode: 'quiz', labelKey: 'nav.quiz', Icon: Gamepad2 },
   { mode: 'tones', labelKey: 'nav.tones', Icon: AudioLines },
   { mode: 'writing', labelKey: 'nav.writing', Icon: PenTool },
-  { mode: 'dialogue', labelKey: 'nav.dialogue', Icon: MessageCircle },
   { mode: 'dictionary', labelKey: 'nav.dictionary', Icon: BookOpen },
 ];
 
@@ -543,29 +541,7 @@ export function WorkspaceShell({
               : 'hidden lg:flex lg:h-14',
           ].join(' ')}
         >
-          {activeCustomDeckTitle && isStudyMode ? (
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="inline-flex items-center gap-2 rounded-full bg-violet-100 border-2 border-violet-300 px-3.5 py-1 text-xs sm:text-sm font-display font-extrabold text-violet-900 truncate">
-                <FolderHeart className="w-4 h-4 shrink-0" />
-                <span className="truncate">
-                  {t(lang, 'nav.customDeck', { title: activeCustomDeckTitle })}
-                </span>
-              </span>
-              {onExitCustomDeck && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.playPop();
-                    onExitCustomDeck();
-                  }}
-                  className="inline-flex items-center gap-1 rounded-full bg-white border-2 border-slate-200 px-3 py-1 text-xs font-extrabold text-slate-600 hover:border-slate-300 cursor-pointer shrink-0"
-                >
-                  <X className="w-3.5 h-3.5" />
-                  <span>{t(lang, 'nav.exitCustomDeck')}</span>
-                </button>
-              )}
-            </div>
-          ) : isStudyMode ? (
+          {isStudyMode ? (
             <div className="flex items-center gap-2 min-w-0 w-full lg:w-auto">
               <div
                 role="group"
@@ -573,7 +549,7 @@ export function WorkspaceShell({
                 className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1"
               >
                 {ALL_HSK_LEVELS.map((level) => {
-                  const isSelected = activeLevel === level;
+                  const isSelected = !activeCustomDeckTitle && activeLevel === level;
                   return (
                     <button
                       key={level}
@@ -596,8 +572,8 @@ export function WorkspaceShell({
                 })}
               </div>
 
-              {/* Quick Personal Deck Switcher across Study, Quiz, Tones, Writing, Dictionary */}
-              {playablePersonalDecks.length > 0 && onSelectCustomDeck && (
+              {/* Quick Personal Deck Switcher — stays next to HSK levels and shows active deck title */}
+              {(playablePersonalDecks.length > 0 || activeCustomDeckTitle) && onSelectCustomDeck && (
                 <div ref={deckPickerRef} className="relative shrink-0">
                   <button
                     type="button"
@@ -605,15 +581,44 @@ export function WorkspaceShell({
                       soundEngine.playPop();
                       setDeckPickerOpen((prev) => !prev);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-violet-50 hover:bg-violet-100 border-2 border-violet-200 px-3 py-1 sm:py-1.5 text-xs sm:text-sm font-display font-bold text-violet-800 transition-colors cursor-pointer"
+                    className={[
+                      'inline-flex items-center gap-1.5 rounded-full border-2 px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs sm:text-sm font-display font-bold transition-colors cursor-pointer max-w-[130px] sm:max-w-[200px] lg:max-w-[240px]',
+                      activeCustomDeckTitle
+                        ? 'bg-[#8B5CF6] border-[#6D28D9] text-white shadow-xs'
+                        : 'bg-violet-50 hover:bg-violet-100 border-violet-200 text-violet-800',
+                    ].join(' ')}
                   >
-                    <FolderHeart className="w-3.5 h-3.5 text-violet-600 shrink-0" />
-                    <span className="hidden sm:inline">{t(lang, 'nav.teacher')}</span>
-                    <ChevronDown className="w-3.5 h-3.5 text-violet-500" />
+                    <FolderHeart
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        activeCustomDeckTitle ? 'text-white' : 'text-violet-600'
+                      }`}
+                    />
+                    <span className="truncate">
+                      {activeCustomDeckTitle || t(lang, 'nav.teacher')}
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        activeCustomDeckTitle ? 'text-white/85' : 'text-violet-500'
+                      }`}
+                    />
                   </button>
 
                   {deckPickerOpen && (
-                    <div className="absolute right-0 sm:left-0 mt-2 w-64 max-h-72 overflow-y-auto rounded-2xl bg-white border-2 border-slate-200 shadow-lg p-1.5 z-40 space-y-1">
+                    <div className="absolute right-0 lg:left-0 lg:right-auto mt-2 w-64 max-w-[calc(100vw-2rem)] max-h-72 overflow-y-auto rounded-2xl bg-white border-2 border-slate-200 shadow-lg p-1.5 z-40 space-y-1">
+                      {activeCustomDeckTitle && onExitCustomDeck && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playPop();
+                            onExitCustomDeck();
+                            setDeckPickerOpen(false);
+                          }}
+                          className="w-full text-left rounded-xl px-3 py-2 bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer flex items-center gap-2 text-xs font-extrabold text-slate-600 border-b border-slate-100 mb-1"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          <span>{t(lang, 'nav.exitCustomDeck')}</span>
+                        </button>
+                      )}
                       {playablePersonalDecks.map((deck) => (
                         <button
                           key={deck.id}
@@ -744,12 +749,12 @@ export function WorkspaceShell({
           </div>
         </div>
 
-        {/* Sleek Top Page Loading Bar (only visible while loading data) */}
+        {/* Zero-shift Top Page Loading Bar (absolute overlay so header height never jumps!) */}
         {isLoading && (
           <div
             role="progressbar"
             aria-label="Loading"
-            className="h-1 w-full bg-orange-100 overflow-hidden"
+            className="pointer-events-none absolute bottom-0 inset-x-0 h-[3px] bg-orange-100/80 overflow-hidden"
           >
             <div className="h-full w-1/3 bg-gradient-to-r from-[#FF7A59] via-[#FBBF24] to-[#10B981] animate-pulse rounded-full" />
           </div>

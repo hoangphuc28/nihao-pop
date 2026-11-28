@@ -22,8 +22,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { Lang, VocabEntry } from '../../data/types';
-import { getDisplayMeaning, loadAllHskLevels } from '../../data/vocabLoader';
+import type { HskLevel, Lang, VocabEntry } from '../../data/types';
+import { ALL_HSK_LEVELS, formatHskLabel, getDisplayMeaning, loadAllHskLevels } from '../../data/vocabLoader';
 import { filterDictionary } from '../../engine/dictionarySearch';
 import {
   createNewDeck,
@@ -131,6 +131,8 @@ export function TeacherStudioScreen({
   const [hskPool, setHskPool] = useState<VocabEntry[] | null>(null);
   const [loadingHsk, setLoadingHsk] = useState(false);
   const [pickQuery, setPickQuery] = useState('');
+  const [pickHskLevel, setPickHskLevel] = useState<'all' | HskLevel>('all');
+  const [pickLimit, setPickLimit] = useState(60);
 
   // Bulk paste CSV state
   const [bulkText, setBulkText] = useState('');
@@ -377,19 +379,19 @@ export function TeacherStudioScreen({
     [editingDeck?.items],
   );
 
-  const filteredHskPick = useMemo(() => {
+  const allFilteredHskPick = useMemo(() => {
     if (!hskPool) return [];
+    const byLevel =
+      pickHskLevel === 'all' ? hskPool : hskPool.filter((e) => e.hsk === pickHskLevel);
     const q = pickQuery.trim();
-    const matches = q ? filterDictionary(hskPool, q, 'all', {}) : hskPool;
-    const unpicked: VocabEntry[] = [];
-    for (const entry of matches) {
-      if (!addedHanziSet.has(entry.hanzi)) {
-        unpicked.push(entry);
-        if (unpicked.length >= 50) break;
-      }
-    }
-    return unpicked;
-  }, [hskPool, pickQuery, addedHanziSet]);
+    const matches = q ? filterDictionary(byLevel, q, 'all', {}) : byLevel;
+    return matches.filter((entry) => !addedHanziSet.has(entry.hanzi));
+  }, [hskPool, pickHskLevel, pickQuery, addedHanziSet]);
+
+  const filteredHskPick = useMemo(
+    () => allFilteredHskPick.slice(0, pickLimit),
+    [allFilteredHskPick, pickLimit],
+  );
 
   const handleAddManualItem = (e: React.FormEvent) => {
     e.preventDefault();
@@ -671,23 +673,34 @@ export function TeacherStudioScreen({
                     </p>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 border-t border-slate-100">
+                  <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+                    <Button25D
+                      color="white"
+                      size="sm"
+                      fullWidth
+                      className="sm:w-auto"
+                      onClick={() => setShowUnsavedModal(false)}
+                    >
+                      {t(lang, 'confirm.stay')}
+                    </Button25D>
+                    <Button25D
+                      color="white"
+                      size="sm"
+                      fullWidth
+                      className="sm:w-auto !text-rose-600 !border-rose-200 hover:!bg-rose-50"
+                      onClick={handleDiscardAndBack}
+                    >
+                      {t(lang, 'confirm.discard')}
+                    </Button25D>
+                  </div>
                   <Button25D
-                    color="white"
+                    color="coral"
                     size="sm"
-                    onClick={() => setShowUnsavedModal(false)}
+                    fullWidth
+                    className="sm:w-auto"
+                    onClick={handleSaveAndBack}
                   >
-                    {t(lang, 'confirm.stay')}
-                  </Button25D>
-                  <Button25D
-                    color="white"
-                    size="sm"
-                    className="!text-rose-600 !border-rose-200 hover:!bg-rose-50"
-                    onClick={handleDiscardAndBack}
-                  >
-                    {t(lang, 'confirm.discard')}
-                  </Button25D>
-                  <Button25D color="coral" size="sm" onClick={handleSaveAndBack}>
                     <Save className="h-4 w-4" />
                     <span>{t(lang, 'confirm.saveAndBack')}</span>
                   </Button25D>
@@ -698,32 +711,53 @@ export function TeacherStudioScreen({
         )}
 
         {/* Top Action Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Button25D color="white" size="sm" onClick={handleBackClick}>
-              <ArrowLeft className="h-4 w-4" />
-              <span>{t(lang, 'teacher.backToList')}</span>
-            </Button25D>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2">
+            <div className="flex items-center gap-2">
+              <Button25D color="white" size="sm" onClick={handleBackClick}>
+                <ArrowLeft className="h-4 w-4" />
+                <span>{t(lang, 'teacher.backToList')}</span>
+              </Button25D>
 
-            {hasUnsavedChanges && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 text-xs font-extrabold text-amber-700">
-                <span>• {t(lang, 'teacher.unsavedBadge')}</span>
-              </span>
-            )}
+              {hasUnsavedChanges && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 text-xs font-extrabold text-amber-700">
+                  <span>• {t(lang, 'teacher.unsavedBadge')}</span>
+                </span>
+              )}
 
-            {savedToast && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-extrabold text-emerald-700">
-                <Check className="h-3.5 w-3.5" />
-                <span>{t(lang, 'teacher.savedToast')}</span>
-              </span>
-            )}
-          </div>
+              {savedToast && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-extrabold text-emerald-700">
+                  <Check className="h-3.5 w-3.5" />
+                  <span>{t(lang, 'teacher.savedToast')}</span>
+                </span>
+              )}
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2">
             {!isCreatingNew && (
               <Button25D
                 color="white"
                 size="sm"
+                className="sm:hidden"
+                onClick={() => handleCopyShare(editingDeck)}
+              >
+                {copiedId === editingDeck.id ? (
+                  <Check className="h-4 w-4 text-[#059669]" />
+                ) : (
+                  <Copy className="h-4 w-4 text-slate-500" />
+                )}
+                <span className="text-xs">
+                  {copiedId === editingDeck.id ? t(lang, 'teacher.copied') : editingDeck.shareCode}
+                </span>
+              </Button25D>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
+            {!isCreatingNew && (
+              <Button25D
+                color="white"
+                size="sm"
+                className="hidden sm:inline-flex"
                 onClick={() => handleCopyShare(editingDeck)}
               >
                 {copiedId === editingDeck.id ? (
@@ -742,6 +776,8 @@ export function TeacherStudioScreen({
             <Button25D
               color="mint"
               size="sm"
+              fullWidth
+              className="sm:w-auto"
               disabled={editingDeck.items.length === 0}
               onClick={() => {
                 const saved = hasUnsavedChanges || isCreatingNew ? commitCurrentDeck() : editingDeck;
@@ -750,18 +786,20 @@ export function TeacherStudioScreen({
               }}
             >
               <Play className="h-4 w-4 fill-current" />
-              <span>{t(lang, 'teacher.studyNow')}</span>
+              <span className="truncate">{t(lang, 'teacher.studyNow')}</span>
             </Button25D>
 
             <Button25D
               color="coral"
               size="sm"
+              fullWidth
+              className="sm:w-auto"
               onClick={() => {
                 commitCurrentDeck();
               }}
             >
               <Save className="h-4 w-4" />
-              <span>
+              <span className="truncate">
                 {isCreatingNew
                   ? t(lang, 'teacher.createBtn')
                   : t(lang, 'teacher.saveChangesBtn')}
@@ -1060,13 +1098,66 @@ export function TeacherStudioScreen({
 
               {addTab === 'pick' && (
                 <div className="space-y-3">
-                  <input
-                    type="text"
-                    value={pickQuery}
-                    onChange={(e) => setPickQuery(e.target.value)}
-                    placeholder={t(lang, 'teacher.pickSearchPlaceholder')}
-                    className="w-full rounded-xl border-2 border-slate-200 px-3.5 py-2.5 text-sm font-bold focus:border-[#38BDF8] focus:outline-none"
-                  />
+                  {/* HSK Level Filter Pills (pick by HSK 1, HSK 2, ..., HSK 7-9 or All) */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playPop();
+                        setPickHskLevel('all');
+                        setPickLimit(60);
+                      }}
+                      className={[
+                        'rounded-full border-2 px-3 py-1 text-xs font-extrabold transition-colors cursor-pointer',
+                        pickHskLevel === 'all'
+                          ? 'bg-[#1E293B] border-[#0F172A] text-white'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-sky-300',
+                      ].join(' ')}
+                    >
+                      {t(lang, 'dictionary.all')}
+                    </button>
+                    {ALL_HSK_LEVELS.map((lvl) => {
+                      const active = pickHskLevel === lvl;
+                      return (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playPop();
+                            setPickHskLevel(lvl);
+                            setPickLimit(60);
+                          }}
+                          className={[
+                            'rounded-full border-2 px-3 py-1 text-xs font-extrabold transition-colors cursor-pointer',
+                            active
+                              ? 'bg-[#38BDF8] border-[#0284C7] text-white'
+                              : 'bg-white border-slate-200 text-slate-600 hover:border-sky-300',
+                          ].join(' ')}
+                        >
+                          {formatHskLabel(lvl)}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={pickQuery}
+                      onChange={(e) => {
+                        setPickQuery(e.target.value);
+                        setPickLimit(60);
+                      }}
+                      placeholder={t(lang, 'teacher.pickSearchPlaceholder')}
+                      className="min-w-0 flex-1 rounded-xl border-2 border-slate-200 px-3.5 py-2.5 text-sm font-bold focus:border-[#38BDF8] focus:outline-none"
+                    />
+                    {!loadingHsk && (
+                      <span className="shrink-0 text-xs font-extrabold text-slate-400">
+                        {t(lang, 'dictionary.resultsCount', { count: allFilteredHskPick.length })}
+                      </span>
+                    )}
+                  </div>
+
                   {loadingHsk ? (
                     <p className="text-xs font-bold text-slate-400 py-8 text-center">
                       Loading HSK...
@@ -1105,6 +1196,18 @@ export function TeacherStudioScreen({
                           </span>
                         </button>
                       ))}
+                      {allFilteredHskPick.length > filteredHskPick.length && (
+                        <div className="p-2.5 flex justify-center bg-slate-50/70">
+                          <Button25D
+                            color="white"
+                            size="sm"
+                            onClick={() => setPickLimit((prev) => prev + 60)}
+                          >
+                            {t(lang, 'dictionary.loadMore')} (+
+                            {allFilteredHskPick.length - filteredHskPick.length})
+                          </Button25D>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1328,16 +1431,18 @@ export function TeacherStudioScreen({
                   </select>
                 </div>
 
-                <div className="flex items-center justify-end gap-2">
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-slate-100">
                   <Button25D
                     type="button"
                     color="white"
                     size="sm"
+                    fullWidth
+                    className="sm:w-auto"
                     onClick={() => setDuplicateTargetDeck(null)}
                   >
                     {t(lang, 'confirm.cancel')}
                   </Button25D>
-                  <Button25D type="submit" color="lavender" size="sm">
+                  <Button25D type="submit" color="lavender" size="sm" fullWidth className="sm:w-auto">
                     <CopyPlus className="h-4 w-4" />
                     <span>{t(lang, 'teacher.duplicateConfirm')}</span>
                   </Button25D>

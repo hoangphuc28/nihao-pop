@@ -79,11 +79,17 @@ export function ConfirmModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-            <Button25D color="white" size="sm" onClick={onCancel}>
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-slate-100">
+            <Button25D color="white" size="sm" fullWidth className="sm:w-auto" onClick={onCancel}>
               {cancelLabel}
             </Button25D>
-            <Button25D color={danger ? 'coral' : 'sky'} size="sm" onClick={onConfirm}>
+            <Button25D
+              color={danger ? 'coral' : 'sky'}
+              size="sm"
+              fullWidth
+              className="sm:w-auto"
+              onClick={onConfirm}
+            >
               {confirmLabel}
             </Button25D>
           </div>

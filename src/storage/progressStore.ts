@@ -338,22 +338,42 @@ export function recordPracticeActivity(
   now: number = Date.now(),
 ): ProgressState {
   const prev = state.cards[vocabId];
-  const nextCard: WordProgress =
-    !prev || prev.status === 'new'
-      ? {
-          status: 'learning',
-          intervalDays: prev?.intervalDays ?? 0,
-          easeFactor: prev?.easeFactor ?? DEFAULT_EASE_FACTOR,
-          reps: prev?.reps ?? 0,
-          dueAt: now,
-          correctCount: (prev?.correctCount ?? 0) + (correct ? 1 : 0),
-          wrongCount: (prev?.wrongCount ?? 0) + (correct ? 0 : 1),
-        }
-      : {
-          ...prev,
-          correctCount: prev.correctCount + (correct ? 1 : 0),
-          wrongCount: prev.wrongCount + (correct ? 0 : 1),
-        };
+  const nextCorrect = (prev?.correctCount ?? 0) + (correct ? 1 : 0);
+  const nextWrong = (prev?.wrongCount ?? 0) + (correct ? 0 : 1);
+
+  let nextCard: WordProgress;
+  if (!prev || prev.status === 'new') {
+    nextCard = {
+      status: 'learning',
+      intervalDays: prev?.intervalDays ?? 0,
+      easeFactor: prev?.easeFactor ?? DEFAULT_EASE_FACTOR,
+      reps: prev?.reps ?? 0,
+      dueAt: now,
+      correctCount: nextCorrect,
+      wrongCount: nextWrong,
+    };
+  } else if (prev.intervalDays > 0) {
+    // Preserve existing SRS schedule fields while tracking practice accuracy
+    nextCard = {
+      ...prev,
+      correctCount: nextCorrect,
+      wrongCount: nextWrong,
+    };
+  } else {
+    // Non-SRS practice mastery tracking: promote at >= 2 correct (> wrong), demote on mistake
+    const nextStatus: WordProgress['status'] = !correct
+      ? 'learning'
+      : nextCorrect >= 2 && nextCorrect > nextWrong
+        ? 'mastered'
+        : prev.status;
+    nextCard = {
+      ...prev,
+      status: nextStatus,
+      dueAt: !correct ? now : prev.dueAt,
+      correctCount: nextCorrect,
+      wrongCount: nextWrong,
+    };
+  }
 
   const dayStats = applyStudyDayStats(state, now);
   const today = toLocalDateString(now);
