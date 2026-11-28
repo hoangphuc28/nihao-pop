@@ -1,0 +1,628 @@
+import type { HskLevel } from './types';
+
+export interface DialogueLine {
+  speaker: 'A' | 'B';
+  hanzi: string;
+  pinyin: string;
+  vi: string;
+  en: string;
+}
+
+export interface DialogueQuestion {
+  id: string;
+  promptVi: string;
+  promptEn: string;
+  optionsVi: string[];
+  optionsEn: string[];
+  correctIndex: number;
+}
+
+export interface DialogueLesson {
+  id: string;
+  hsk: HskLevel;
+  topicVi: string;
+  topicEn: string;
+  titleVi: string;
+  titleEn: string;
+  scenarioVi: string;
+  scenarioEn: string;
+  roleA: { vi: string; en: string };
+  roleB: { vi: string; en: string };
+  lines: DialogueLine[];
+  questions: DialogueQuestion[];
+}
+
+export const DIALOGUE_LESSONS: readonly DialogueLesson[] = [
+  {
+    id: 'dlg-01-greeting',
+    hsk: 1,
+    topicVi: 'Làm quen',
+    topicEn: 'Greetings',
+    titleVi: 'Chào hỏi & giới thiệu bản thân',
+    titleEn: 'First Meeting & Self-Introduction',
+    scenarioVi: 'Hai người bạn mới gặp nhau ở lớp học tiếng Trung.',
+    scenarioEn: 'Two new classmates meet for the first time in Chinese class.',
+    roleA: { vi: 'Minh (A)', en: 'Minh (A)' },
+    roleB: { vi: 'Tiểu Mỹ (B)', en: 'Xiaomei (B)' },
+    lines: [
+      {
+        speaker: 'A',
+        hanzi: '你好！请问你叫什么名字？',
+        pinyin: 'Nǐ hǎo! Qǐngwèn nǐ jiào shénme míngzi?',
+        vi: 'Chào bạn! Xin hỏi bạn tên là gì?',
+        en: 'Hello! May I ask what your name is?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '你好！我叫小美，你呢？',
+        pinyin: 'Nǐ hǎo! Wǒ jiào Xiǎoměi, nǐ ne?',
+        vi: 'Chào bạn! Mình tên là Tiểu Mỹ, còn bạn?',
+        en: 'Hi! My name is Xiaomei, and you?',
+      },
+      {
+        speaker: 'A',
+        hanzi: '我叫小明，我是越南人。',
+        pinyin: 'Wǒ jiào Xiǎomíng, wǒ shì Yuènán rén.',
+        vi: 'Mình tên là Tiểu Minh, mình là người Việt Nam.',
+        en: 'I am Xiaoming, I am Vietnamese.',
+      },
+      {
+        speaker: 'B',
+        hanzi: '很高兴认识你！你学汉语多长时间了？',
+        pinyin: 'Hěn gāoxìng rènshi nǐ! Nǐ xué Hànyǔ duō cháng shíjiān le?',
+        vi: 'Rất vui được làm quen với bạn! Bạn học tiếng Trung bao lâu rồi?',
+        en: 'Nice to meet you! How long have you been studying Chinese?',
+      },
+      {
+        speaker: 'A',
+        hanzi: '我刚学了三个月，请多指教。',
+        pinyin: 'Wǒ gāng xué le sān gè yuè, qǐng duō zhǐjiào.',
+        vi: 'Mình mới học được 3 tháng thôi, mong bạn chỉ giáo thêm.',
+        en: 'I just started three months ago, please help me out.',
+      },
+      {
+        speaker: 'B',
+        hanzi: '没问题，我们一起练习吧！',
+        pinyin: 'Méi wèntí, wǒmen yìqǐ liànxí ba!',
+        vi: 'Không vấn đề gì, chúng mình cùng luyện tập nhé!',
+        en: 'No problem, let’s practice together!',
+      },
+    ],
+    questions: [
+      {
+        id: 'q1',
+        promptVi: 'Tiểu Minh là người nước nào?',
+        promptEn: 'Where is Xiaoming from?',
+        optionsVi: ['Trung Quốc', 'Việt Nam', 'Hàn Quốc', 'Nhật Bản'],
+        optionsEn: ['China', 'Vietnam', 'Korea', 'Japan'],
+        correctIndex: 1,
+      },
+      {
+        id: 'q2',
+        promptVi: 'Tiểu Minh đã học tiếng Trung được bao lâu?',
+        promptEn: 'How long has Xiaoming studied Chinese?',
+        optionsVi: ['1 tuần', '3 tháng', '1 năm', '2 năm'],
+        optionsEn: ['1 week', '3 months', '1 year', '2 years'],
+        correctIndex: 1,
+      },
+    ],
+  },
+  {
+    id: 'dlg-02-restaurant',
+    hsk: 1,
+    topicVi: 'Ăn uống',
+    topicEn: 'Dining',
+    titleVi: 'Gọi món ở quán ăn Trung Hoa',
+    titleEn: 'Ordering Food at a Restaurant',
+    scenarioVi: 'Bạn vào quán ăn gọi mì bò, sủi cảo và trà nóng.',
+    scenarioEn: 'You order beef noodles, dumplings, and hot tea at a local restaurant.',
+    roleA: { vi: 'Nhân viên (A)', en: 'Waiter (A)' },
+    roleB: { vi: 'Khách (B)', en: 'Customer (B)' },
+    lines: [
+      {
+        speaker: 'A',
+        hanzi: '欢迎光临！请问您几位？',
+        pinyin: 'Huānyíng guānglín! Qǐngwèn nín jǐ wèi?',
+        vi: 'Chào mừng quý khách! Xin hỏi anh/chị đi mấy người ạ?',
+        en: 'Welcome! How many people in your party?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '两位，请给我看一下菜单。',
+        pinyin: 'Liǎng wèi, qǐng gěi wǒ kàn yíxià càidān.',
+        vi: 'Hai người, cho mình xem thực đơn một chút nhé.',
+        en: 'Two people, please let me see the menu.',
+      },
+      {
+        speaker: 'A',
+        hanzi: '好的，请问您想点什么菜？',
+        pinyin: 'Hǎo de, qǐngwèn nín xiǎng diǎn shénme cài?',
+        vi: 'Vâng ạ, xin hỏi anh/chị muốn gọi món gì?',
+        en: 'Sure, what would you like to order?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '我要一碗牛肉面和一盘饺子。',
+        pinyin: 'Wǒ yào yì wǎn niúròumiàn hé yì pán jiǎozi.',
+        vi: 'Cho mình một bát mì bò và một đĩa sủi cảo.',
+        en: 'I would like a bowl of beef noodles and a plate of dumplings.',
+      },
+      {
+        speaker: 'A',
+        hanzi: '牛肉面要辣的还是不辣的？',
+        pinyin: 'Niúròumiàn yào là de háishi bú là de?',
+        vi: 'Mì bò lấy cay hay không cay ạ?',
+        en: 'Would you like the beef noodles spicy or non-spicy?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '微辣就可以，再来两杯热茶，谢谢！',
+        pinyin: 'Wēilà jiù kěyǐ, zài lái liǎng bēi rè chá, xièxie!',
+        vi: 'Cay nhẹ là được, cho thêm 2 ly trà nóng nữa, cảm ơn!',
+        en: 'Mildly spicy is fine, plus two cups of hot tea, thanks!',
+      },
+    ],
+    questions: [
+      {
+        id: 'q1',
+        promptVi: 'Khách gọi đồ ăn cho mấy người?',
+        promptEn: 'How many people is the customer ordering for?',
+        optionsVi: ['1 người', '2 người', '3 người', '4 người'],
+        optionsEn: ['1 person', '2 people', '3 people', '4 people'],
+        correctIndex: 1,
+      },
+      {
+        id: 'q2',
+        promptVi: 'Khách chọn mì bò độ cay thế nào?',
+        promptEn: 'What spice level did the customer ask for?',
+        optionsVi: ['Không cay', 'Cay nhẹ (微辣)', 'Rất cay', 'Không gọi mì bò'],
+        optionsEn: ['No spice', 'Mildly spicy (微辣)', 'Very spicy', 'Did not order noodles'],
+        correctIndex: 1,
+      },
+    ],
+  },
+  {
+    id: 'dlg-03-milktea',
+    hsk: 1,
+    topicVi: 'Đồ uống',
+    topicEn: 'Beverages',
+    titleVi: 'Gọi trà sữa chọn đường & đá',
+    titleEn: 'Ordering Bubble Tea (Sugar & Ice)',
+    scenarioVi: 'Đặt một ly trà sữa trân châu ít đá, nửa đường.',
+    scenarioEn: 'Customizing sugar and ice levels at a bubble tea shop.',
+    roleA: { vi: 'Khách (A)', en: 'Customer (A)' },
+    roleB: { vi: 'Nhân viên (B)', en: 'Barista (B)' },
+    lines: [
+      {
+        speaker: 'A',
+        hanzi: '你好，我要一杯珍珠奶茶。',
+        pinyin: 'Nǐ hǎo, wǒ yào yì bēi zhēnzhū nǎichá.',
+        vi: 'Chào bạn, cho mình một ly trà sữa trân châu.',
+        en: 'Hi, I would like a cup of pearl milk tea.',
+      },
+      {
+        speaker: 'B',
+        hanzi: '好的，要大杯还是中杯？',
+        pinyin: 'Hǎo de, yào dà bēi háishi zhōng bēi?',
+        vi: 'Dạ, bạn lấy size lớn hay size vừa ạ?',
+        en: 'Sure, large or medium?',
+      },
+      {
+        speaker: 'A',
+        hanzi: '大杯，少冰，半糖。',
+        pinyin: 'Dà bēi, shǎo bīng, bàn táng.',
+        vi: 'Size lớn, ít đá, 50% đường nhé.',
+        en: 'Large, less ice, half sugar.',
+      },
+      {
+        speaker: 'B',
+        hanzi: '一共十八块钱，请问怎么付款？',
+        pinyin: 'Yígòng shíbā kuài qián, qǐngwèn zěnme fùkuǎn?',
+        vi: 'Tổng cộng 18 tệ, bạn thanh toán bằng gì ạ?',
+        en: 'That is 18 yuan in total. How would you like to pay?',
+      },
+      {
+        speaker: 'A',
+        hanzi: '我用微信支付。',
+        pinyin: 'Wǒ yòng Wēixìn zhīfù.',
+        vi: 'Mình thanh toán bằng WeChat Pay.',
+        en: 'I will pay with WeChat Pay.',
+      },
+      {
+        speaker: 'B',
+        hanzi: '请扫这里，您的奶茶马上就好。',
+        pinyin: 'Qǐng sǎo zhèlǐ, nín de nǎichá mǎshàng jiù hǎo.',
+        vi: 'Mời bạn quét mã ở đây, trà sữa của bạn có ngay ạ.',
+        en: 'Please scan here, your milk tea will be ready shortly.',
+      },
+    ],
+    questions: [
+      {
+        id: 'q1',
+        promptVi: 'Khách chọn mức đá và đường như thế nào?',
+        promptEn: 'What ice and sugar levels did the customer choose?',
+        optionsVi: ['Nhiều đá, 100% đường', 'Ít đá, nửa đường', 'Không đá, không đường', 'Đá bình thường, 70% đường'],
+        optionsEn: ['Extra ice, full sugar', 'Less ice, half sugar', 'No ice, no sugar', 'Regular ice, 70% sugar'],
+        correctIndex: 1,
+      },
+      {
+        id: 'q2',
+        promptVi: 'Ly trà sữa có giá bao nhiêu tiền?',
+        promptEn: 'How much does the milk tea cost?',
+        optionsVi: ['12 tệ', '15 tệ', '18 tệ', '28 tệ'],
+        optionsEn: ['12 yuan', '15 yuan', '18 yuan', '28 yuan'],
+        correctIndex: 2,
+      },
+    ],
+  },
+  {
+    id: 'dlg-04-shopping',
+    hsk: 2,
+    topicVi: 'Mua sắm',
+    topicEn: 'Shopping',
+    titleVi: 'Mua áo & mặc cả giá',
+    titleEn: 'Shopping & Bargaining for a Jacket',
+    scenarioVi: 'Thử áo khoác ở cửa hàng và hỏi giảm giá.',
+    scenarioEn: 'Trying on a jacket and politely asking for a discount.',
+    roleA: { vi: 'Khách (A)', en: 'Customer (A)' },
+    roleB: { vi: 'Chủ tiệm (B)', en: 'Shopkeeper (B)' },
+    lines: [
+      {
+        speaker: 'A',
+        hanzi: '这件白色的外套可以试穿吗？',
+        pinyin: 'Zhè jiàn báisè de wàitào kěyǐ shìchuān ma?',
+        vi: 'Chiếc áo khoác màu trắng này có thể mặc thử không?',
+        en: 'Can I try on this white jacket?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '当然可以，试衣间在那边。',
+        pinyin: 'Dāngrán kěyǐ, shìyījiān zài nàbiān.',
+        vi: 'Tất nhiên là được, phòng thử đồ ở đằng kia.',
+        en: 'Of course, the fitting room is over there.',
+      },
+      {
+        speaker: 'A',
+        hanzi: '挺合身的！请问这件多少钱？',
+        pinyin: 'Tǐng héshēn de! Qǐngwèn zhè jiàn duōshao qián?',
+        vi: 'Khá là vừa vặn! Xin hỏi chiếc này bao nhiêu tiền?',
+        en: 'It fits quite well! How much is this one?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '原价三百块，今天打八折，两百四。',
+        pinyin: 'Yuánjià sānbǎi kuài, jīntiān dǎ bā zhé, liǎngbǎi sì.',
+        vi: 'Giá gốc 300 tệ, hôm nay giảm 20% còn 240 tệ.',
+        en: 'Originally 300 yuan, 20% off today so 240 yuan.',
+      },
+      {
+        speaker: 'A',
+        hanzi: '能再便宜一点儿吗？两百块行不行？',
+        pinyin: 'Néng zài piányi yìdiǎnr ma? Liǎngbǎi kuài xíng bu xíng?',
+        vi: 'Có thể rẻ thêm chút nữa không? 200 tệ được không?',
+        en: 'Could you make it a bit cheaper? Is 200 yuan okay?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '好吧，交个朋友，两百二卖给你！',
+        pinyin: 'Hǎo ba, jiāo gè péngyou, liǎngbǎi èr mài gěi nǐ!',
+        vi: 'Thôi được rồi, làm quen nhé, bán cho bạn 220 tệ!',
+        en: 'Alright, let’s be friends, I’ll sell it to you for 220!',
+      },
+    ],
+    questions: [
+      {
+        id: 'q1',
+        promptVi: 'Chủ tiệm cuối cùng chốt bán chiếc áo giá bao nhiêu?',
+        promptEn: 'What final price did the shopkeeper agree to?',
+        optionsVi: ['200 tệ', '220 tệ', '240 tệ', '300 tệ'],
+        optionsEn: ['200 yuan', '220 yuan', '240 yuan', '300 yuan'],
+        correctIndex: 1,
+      },
+      {
+        id: 'q2',
+        promptVi: 'Chiếc áo khoác có màu gì?',
+        promptEn: 'What color is the jacket?',
+        optionsVi: ['Đen', 'Xanh', 'Trắng', 'Đỏ'],
+        optionsEn: ['Black', 'Blue', 'White', 'Red'],
+        correctIndex: 2,
+      },
+    ],
+  },
+  {
+    id: 'dlg-05-subway',
+    hsk: 2,
+    topicVi: 'Đi lại',
+    topicEn: 'Transportation',
+    titleVi: 'Hỏi đường đi tàu điện ngầm',
+    titleEn: 'Asking Directions to the Subway',
+    scenarioVi: 'Hỏi người qua đường cách đi đến ga tàu điện ngầm gần nhất.',
+    scenarioEn: 'Asking a local how to reach the nearest subway station.',
+    roleA: { vi: 'Du khách (A)', en: 'Traveler (A)' },
+    roleB: { vi: 'Người dân (B)', en: 'Local (B)' },
+    lines: [
+      {
+        speaker: 'A',
+        hanzi: '打扰一下，请问最近的地铁站怎么走？',
+        pinyin: 'Dǎrǎo yíxià, qǐngwèn zuìjìn de dìtiězhàn zěnme zǒu?',
+        vi: 'Xin làm phiền một chút, cho hỏi ga tàu điện ngầm gần nhất đi thế nào ạ?',
+        en: 'Excuse me, how do I get to the nearest subway station?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '你一直往前走，到红绿灯那儿向右拐。',
+        pinyin: 'Nǐ yìzhí wǎng qián zǒu, dào hónglǜdēng nàr xiàng yòu guǎi.',
+        vi: 'Bạn cứ đi thẳng về phía trước, đến chỗ đèn đỏ thì rẽ phải.',
+        en: 'Walk straight ahead, and turn right at the traffic light.',
+      },
+      {
+        speaker: 'A',
+        hanzi: '走路大概要多久？',
+        pinyin: 'Zǒulù dàgài yào duōjiǔ?',
+        vi: 'Đi bộ khoảng bao lâu ạ?',
+        en: 'About how long does it take on foot?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '不远，五分钟左右就能看到。',
+        pinyin: 'Bù yuǎn, wǔ fēnzhōng zuǒyòu jiù néng kàndào.',
+        vi: 'Không xa đâu, đi khoảng 5 phút là nhìn thấy.',
+        en: 'Not far, you will see it in about five minutes.',
+      },
+      {
+        speaker: 'A',
+        hanzi: '去机场的话，我应该坐几号线？',
+        pinyin: 'Qù jīchǎng de huà, wǒ yīnggāi zuò jǐ hào xiàn?',
+        vi: 'Nếu đi sân bay thì mình nên đi tuyến số mấy ạ?',
+        en: 'If I am going to the airport, which line should I take?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '坐二号线，大概四十分钟就到了。',
+        pinyin: 'Zuò èr hào xiàn, dàgài sìshí fēnzhōng jiù dào le.',
+        vi: 'Đi tuyến số 2, khoảng 40 phút là tới nơi.',
+        en: 'Take Line 2, it takes about 40 minutes to get there.',
+      },
+    ],
+    questions: [
+      {
+        id: 'q1',
+        promptVi: 'Đến đèn giao thông cần rẽ hướng nào?',
+        promptEn: 'Which way should you turn at the traffic light?',
+        optionsVi: ['Rẽ trái', 'Rẽ phải', 'Quay lại', 'Đi thẳng tiếp'],
+        optionsEn: ['Turn left', 'Turn right', 'Turn around', 'Keep straight'],
+        correctIndex: 1,
+      },
+      {
+        id: 'q2',
+        promptVi: 'Đi sân bay bằng tuyến tàu số mấy?',
+        promptEn: 'Which subway line goes to the airport?',
+        optionsVi: ['Tuyến số 1', 'Tuyến số 2', 'Tuyến số 4', 'Tuyến số 5'],
+        optionsEn: ['Line 1', 'Line 2', 'Line 4', 'Line 5'],
+        correctIndex: 1,
+      },
+    ],
+  },
+  {
+    id: 'dlg-06-hotel',
+    hsk: 2,
+    topicVi: 'Du lịch',
+    topicEn: 'Travel',
+    titleVi: 'Nhận phòng khách sạn (Check-in)',
+    titleEn: 'Hotel Check-in',
+    scenarioVi: 'Làm thủ tục nhận phòng đã đặt trước tại quầy lễ tân.',
+    scenarioEn: 'Checking into a pre-booked room at the hotel front desk.',
+    roleA: { vi: 'Lễ tân (A)', en: 'Receptionist (A)' },
+    roleB: { vi: 'Khách (B)', en: 'Guest (B)' },
+    lines: [
+      {
+        speaker: 'A',
+        hanzi: '您好，请问您要办理入住吗？',
+        pinyin: 'Nín hǎo, qǐngwèn nín yào bànlǐ rùzhù ma?',
+        vi: 'Xin chào, anh/chị muốn làm thủ tục nhận phòng ạ?',
+        en: 'Hello, would you like to check in?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '是的，我在网上订了一间大床房。',
+        pinyin: 'Shì de, wǒ zài wǎngshàng dìng le yì jiān dàchuángfáng.',
+        vi: 'Đúng rồi, tôi đã đặt một phòng giường lớn trên mạng.',
+        en: 'Yes, I booked a king-bed room online.',
+      },
+      {
+        speaker: 'A',
+        hanzi: '请出示一下您的护照。',
+        pinyin: 'Qǐng chūshì yíxià nín de hùzhào.',
+        vi: 'Vui lòng xuất trình hộ chiếu của anh/chị ạ.',
+        en: 'Please show me your passport.',
+      },
+      {
+        speaker: 'B',
+        hanzi: '给你。请问房间含早餐吗？',
+        pinyin: 'Gěi nǐ. Qǐngwèn fángjiān hán zǎocān ma?',
+        vi: 'Của bạn đây. Xin hỏi phòng có bao gồm bữa sáng không?',
+        en: 'Here you go. Does the room include breakfast?',
+      },
+      {
+        speaker: 'A',
+        hanzi: '包含的，早餐时间是早上七点到九点半。',
+        pinyin: 'Bāohán de, zǎocān shíjiān shì zǎoshang qī diǎn dào jiǔ diǎn bàn.',
+        vi: 'Có bao gồm ạ, giờ ăn sáng từ 7:00 đến 9:30 sáng.',
+        en: 'Yes, breakfast is served from 7:00 to 9:30 AM.',
+      },
+      {
+        speaker: 'B',
+        hanzi: '太好了，请问无线网密码是多少？',
+        pinyin: 'Tài hǎo le, qǐngwèn wúxiànwǎng mìmǎ shì duōshao?',
+        vi: 'Tuyệt quá, xin hỏi mật khẩu Wi-Fi là gì ạ?',
+        en: 'Great, what is the Wi-Fi password?',
+      },
+    ],
+    questions: [
+      {
+        id: 'q1',
+        promptVi: 'Khách đã đặt loại phòng nào?',
+        promptEn: 'What type of room did the guest book?',
+        optionsVi: ['Phòng 2 giường đơn', 'Phòng giường lớn (大床房)', 'Phòng gia đình', 'Phòng VIP'],
+        optionsEn: ['Twin room', 'King-bed room (大床房)', 'Family room', 'VIP Suite'],
+        correctIndex: 1,
+      },
+      {
+        id: 'q2',
+        promptVi: 'Bữa sáng phục vụ đến mấy giờ?',
+        promptEn: 'Until what time is breakfast served?',
+        optionsVi: ['8:30', '9:00', '9:30', '10:00'],
+        optionsEn: ['8:30', '9:00', '9:30', '10:00'],
+        correctIndex: 2,
+      },
+    ],
+  },
+  {
+    id: 'dlg-07-movie',
+    hsk: 3,
+    topicVi: 'Giải trí',
+    topicEn: 'Entertainment',
+    titleVi: 'Hẹn bạn đi xem phim cuối tuần',
+    titleEn: 'Inviting a Friend to a Movie',
+    scenarioVi: 'Rủ bạn thân tối thứ Bảy đi xem phim mới và ăn lẩu.',
+    scenarioEn: 'Making weekend plans with a friend for a movie and hotpot.',
+    roleA: { vi: 'A Nam (A)', en: 'Anan (A)' },
+    roleB: { vi: 'Tiểu Linh (B)', en: 'Xiaoling (B)' },
+    lines: [
+      {
+        speaker: 'A',
+        hanzi: '这个周末你有什么安排吗？',
+        pinyin: 'Zhège zhōumò nǐ yǒu shénme ānpái ma?',
+        vi: 'Cuối tuần này cậu có kế hoạch gì chưa?',
+        en: 'Do you have any plans for this weekend?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '周六晚上有空，怎么了？',
+        pinyin: 'Zhōuliù wǎnshang yǒukòng, zěnme le?',
+        vi: 'Tối thứ Bảy mình rảnh, có chuyện gì thế?',
+        en: 'I am free Saturday evening, why?',
+      },
+      {
+        speaker: 'A',
+        hanzi: '最近新上映了一部科幻电影，听说评价很高。',
+        pinyin: 'Zuìjìn xīn shàngyìng le yí bù kēhuàn diànyǐng, tīngshuō píngjià hěn gāo.',
+        vi: 'Gần đây mới chiếu một bộ phim khoa học viễn tưởng, nghe nói đánh giá cao lắm.',
+        en: 'A new sci-fi movie just came out and has great reviews.',
+      },
+      {
+        speaker: 'B',
+        hanzi: '我也正想看呢！我们买七点半的票吧。',
+        pinyin: 'Wǒ yě zhèng xiǎng kàn ne! Wǒmen mǎi qī diǎn bàn de piào ba.',
+        vi: 'Mình cũng đang muốn xem! Mua vé suất 7 rưỡi nhé.',
+        en: 'I wanted to watch it too! Let’s get tickets for the 7:30 show.',
+      },
+      {
+        speaker: 'A',
+        hanzi: '好，看完电影顺便去吃火锅怎么样？',
+        pinyin: 'Hǎo, kàn wán diànyǐng shùnbiàn qù chī huǒguō zěnmeyàng?',
+        vi: 'Ok, xem phim xong tiện thể đi ăn lẩu nhé?',
+        en: 'Sounds good, how about hotpot after the movie?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '一言为定！那我先在网上订票。',
+        pinyin: 'Yìyánwéidìng! Nà wǒ xiān zài wǎngshàng dìngpiào.',
+        vi: 'Chốt luôn! Vậy để mình đặt vé trên mạng trước nhé.',
+        en: 'It’s a deal! I’ll book the tickets online first.',
+      },
+    ],
+    questions: [
+      {
+        id: 'q1',
+        promptVi: 'Hai người định xem thể loại phim gì?',
+        promptEn: 'What genre of movie are they going to watch?',
+        optionsVi: ['Phim hài', 'Phim kinh dị', 'Phim khoa học viễn tưởng', 'Phim hoạt hình'],
+        optionsEn: ['Comedy', 'Horror', 'Sci-fi', 'Animation'],
+        correctIndex: 2,
+      },
+      {
+        id: 'q2',
+        promptVi: 'Xem phim xong họ dự định đi ăn gì?',
+        promptEn: 'What do they plan to eat after the movie?',
+        optionsVi: ['Mì bò', 'Lẩu (火锅)', 'Sủi cảo', 'Trà sữa'],
+        optionsEn: ['Beef noodles', 'Hotpot (火锅)', 'Dumplings', 'Bubble tea'],
+        correctIndex: 1,
+      },
+    ],
+  },
+  {
+    id: 'dlg-08-work',
+    hsk: 4,
+    topicVi: 'Công việc',
+    topicEn: 'Workplace',
+    titleVi: 'Thảo luận tiến độ dự án',
+    titleEn: 'Discussing Project Progress',
+    scenarioVi: 'Trao đổi nhanh với đồng nghiệp về tiến độ bản thiết kế và lịch họp.',
+    scenarioEn: 'Syncing with a colleague on design deliverables and meeting time.',
+    roleA: { vi: 'Trưởng nhóm (A)', en: 'Team Lead (A)' },
+    roleB: { vi: 'Đồng nghiệp (B)', en: 'Colleague (B)' },
+    lines: [
+      {
+        speaker: 'A',
+        hanzi: '新版本的设计方案进展得怎么样了？',
+        pinyin: 'Xīn bǎnběn de shèjì fāng’àn jìnzhǎn de zěnmeyàng le?',
+        vi: 'Phương án thiết kế phiên bản mới tiến triển đến đâu rồi?',
+        en: 'How is the design proposal for the new version coming along?',
+      },
+      {
+        speaker: 'B',
+        hanzi: '基本完成了，还有几个细节需要确认一下。',
+        pinyin: 'Jīběn wánchéng le, hái yǒu jǐ gè xìjié xūyào quèrèn yíxià.',
+        vi: 'Cơ bản đã xong rồi, còn vài chi tiết cần xác nhận lại một chút.',
+        en: 'Mostly done, just a few details left to confirm.',
+      },
+      {
+        speaker: 'A',
+        hanzi: '没问题，今天下午三点开个短会讨论吧。',
+        pinyin: 'Méi wèntí, jīntiān xiàwǔ sān diǎn kāi gè duǎnhuì tǎolùn ba.',
+        vi: 'Được thôi, 3 giờ chiều nay họp ngắn để thảo luận nhé.',
+        en: 'No problem, let’s have a quick meeting at 3 PM today to discuss.',
+      },
+      {
+        speaker: 'B',
+        hanzi: '好的，我待会儿先把文档发到群里。',
+        pinyin: 'Hǎo de, wǒ dāihuìr xiān bǎ wéndàng fā dào qún lǐ.',
+        vi: 'Vâng, lát nữa em gửi tài liệu vào nhóm trước ạ.',
+        en: 'Sure, I’ll send the document to the group chat shortly.',
+      },
+      {
+        speaker: 'A',
+        hanzi: '辛苦了！争取本周五之前正式上线。',
+        pinyin: 'Xīnkǔ le! Zhēngqǔ běn zhōuwǔ zhīqián zhèngshì shàngxiàn.',
+        vi: 'Vất vả rồi! Cố gắng ra mắt chính thức trước thứ Sáu tuần này nhé.',
+        en: 'Great work! Let’s aim to launch officially before this Friday.',
+      },
+      {
+        speaker: 'B',
+        hanzi: '放心吧，我们会按时完成的。',
+        pinyin: 'Fàngxīn ba, wǒmen huì ànshí wánchéng de.',
+        vi: 'Anh/chị yên tâm, bọn em sẽ hoàn thành đúng hạn.',
+        en: 'Don’t worry, we will finish it on time.',
+      },
+    ],
+    questions: [
+      {
+        id: 'q1',
+        promptVi: 'Cuộc họp ngắn sẽ diễn ra vào lúc mấy giờ?',
+        promptEn: 'What time is the quick meeting scheduled?',
+        optionsVi: ['10 giờ sáng', '2 giờ chiều', '3 giờ chiều', '5 giờ chiều'],
+        optionsEn: ['10 AM', '2 PM', '3 PM', '5 PM'],
+        correctIndex: 2,
+      },
+      {
+        id: 'q2',
+        promptVi: 'Mục tiêu ra mắt chính thức là trước ngày nào?',
+        promptEn: 'What is the target deadline for the official launch?',
+        optionsVi: ['Thứ Tư', 'Thứ Năm', 'Thứ Sáu tuần này', 'Thứ Hai tuần sau'],
+        optionsEn: ['Wednesday', 'Thursday', 'This Friday', 'Next Monday'],
+        correctIndex: 2,
+      },
+    ],
+  },
+];

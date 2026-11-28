@@ -24,8 +24,11 @@ import {
   deckToVocabEntries,
   deleteCloudDeck,
   fetchDeckByShareCode,
+  getDeckFolders,
   listCloudDecks,
+  loadLocalFolders,
   loadLocalTeacherDecks,
+  saveLocalFolders,
   saveLocalTeacherDecks,
   upsertCloudDeck,
   type TeacherDeck,
@@ -37,13 +40,16 @@ import { AuthModal } from './components/AuthModal';
 import { Button25D } from './components/Button25D';
 import { Card25D } from './components/Card25D';
 import { WorkspaceShell, type AuthUserSummary } from './components/WorkspaceShell';
+import { HomeScreen } from './features/home/HomeScreen';
 import { StudyScreen } from './features/study/StudyScreen';
 import { QuizScreen } from './features/quiz/QuizScreen';
 import { TonesScreen } from './features/tones/TonesScreen';
 import { WritingScreen } from './features/writing/WritingScreen';
+import { DialogueScreen } from './features/dialogue/DialogueScreen';
 import { DictionaryScreen } from './features/dictionary/DictionaryScreen';
 import { RoadmapScreen } from './features/roadmap/RoadmapScreen';
 import { TeacherStudioScreen } from './features/teacher/TeacherStudioScreen';
+import { CommunityDecksScreen } from './features/community/CommunityDecksScreen';
 import { t } from './i18n';
 
 export const GUEST_TRIAL_LIMIT = 8;
@@ -69,7 +75,7 @@ function writeGuestActions(count: number): void {
 
 export function App(): React.JSX.Element {
   const [progress, setProgress] = useState<ProgressState>(() => loadProgress());
-  const [activeMode, setActiveMode] = useState<StudyMode>('study');
+  const [activeMode, setActiveMode] = useState<StudyMode>('home');
   const [hskEntries, setHskEntries] = useState<VocabEntry[]>([]);
   const [loadingLevel, setLoadingLevel] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<boolean>(false);
@@ -83,12 +89,13 @@ export function App(): React.JSX.Element {
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [trialGateTriggered, setTrialGateTriggered] = useState<boolean>(false);
   const [accountModalOpen, setAccountModalOpen] = useState<boolean>(false);
-  const [guestActions, setGuestActions] = useState<number>(() => readGuestActions());
+  const [, setGuestActions] = useState<number>(() => readGuestActions());
   const [syncing, setSyncing] = useState<boolean>(false);
   const syncTimerRef = useRef<number | null>(null);
 
-  // Teacher Decks & Active Custom Deck state
+  // Personal Decks, Folders & Active Custom Deck state
   const [teacherDecks, setTeacherDecks] = useState<TeacherDeck[]>(() => loadLocalTeacherDecks());
+  const [deckFolders, setDeckFolders] = useState<string[]>(() => loadLocalFolders());
   const [activeCustomDeck, setActiveCustomDeck] = useState<TeacherDeck | null>(null);
 
   const activeLevel = progress.preferences.activeHskLevel;
@@ -392,6 +399,56 @@ export function App(): React.JSX.Element {
     setActiveMode('study');
   }, []);
 
+  const handleReorderTeacherDecks = useCallback((ordered: TeacherDeck[]) => {
+    setTeacherDecks(ordered);
+    saveLocalTeacherDecks(ordered);
+  }, []);
+
+  const handleCreateFolder = useCallback((name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setDeckFolders((prev) => {
+      if (prev.includes(trimmed)) return prev;
+      const next = [...prev, trimmed];
+      saveLocalFolders(next);
+      return next;
+    });
+  }, []);
+
+  const handleDeleteFolder = useCallback(
+    (name: string) => {
+      setDeckFolders((prev) => {
+        const next = prev.filter((f) => f !== name);
+        saveLocalFolders(next);
+        return next;
+      });
+      setTeacherDecks((prev) => {
+        const changedIds = new Set<string>();
+        const next = prev.map((d) => {
+          const currentFolders = getDeckFolders(d);
+          if (!currentFolders.includes(name)) return d;
+          changedIds.add(d.id);
+          const remaining = currentFolders.filter((f) => f !== name);
+          return {
+            ...d,
+            folder: remaining[0],
+            folders: remaining,
+          };
+        });
+        saveLocalTeacherDecks(next);
+        if (user) {
+          for (const d of next) {
+            if (changedIds.has(d.id)) {
+              void upsertCloudDeck(user.id, d);
+            }
+          }
+        }
+        return next;
+      });
+    },
+    [user],
+  );
+
   const handleUpdateProfile = useCallback(
     async (patch: { displayName: string; role: 'student' | 'teacher' }) => {
       if (!user) return;
@@ -446,8 +503,6 @@ export function App(): React.JSX.Element {
     activeMode === 'writing' ||
     activeMode === 'dictionary';
 
-  const guestActionsLeft = user ? null : Math.max(0, GUEST_TRIAL_LIMIT - guestActions);
-
   return (
     <WorkspaceShell
       activeMode={activeMode}
@@ -457,10 +512,14 @@ export function App(): React.JSX.Element {
       user={user}
       syncing={syncing}
       isLoading={(!activeCustomDeck && isVocabMode && loadingLevel) || syncing}
-      guestActionsLeft={guestActionsLeft}
       activeCustomDeckTitle={activeCustomDeck?.title ?? null}
+      personalDecks={teacherDecks}
       onSelectMode={setActiveMode}
       onSelectLevel={handleSelectLevel}
+      onSelectCustomDeck={(deck) => {
+        setActiveCustomDeck(deck);
+        setWritingTarget(null);
+      }}
       onToggleLang={handleToggleLang}
       onToggleSfx={handleToggleSfx}
       onOpenAuth={() => {
@@ -514,7 +573,15 @@ export function App(): React.JSX.Element {
         </div>
       )}
 
-      {activeMode === 'roadmap' ? (
+      {activeMode === 'home' ? (
+        <HomeScreen
+          progress={progress}
+          activeLevel={activeLevel}
+          dueCount={dueCount}
+          onSelectMode={setActiveMode}
+          onSelectLevelAndStudy={handleJumpToLevel}
+        />
+      ) : activeMode === 'roadmap' ? (
         <RoadmapScreen
           progress={progress}
           onUpdateRoadmap={handleUpdateRoadmap}
@@ -524,10 +591,28 @@ export function App(): React.JSX.Element {
         <TeacherStudioScreen
           lang={lang}
           decks={teacherDecks}
+          folders={deckFolders}
           isSignedIn={Boolean(user)}
+          authorName={user?.displayName || user?.email?.split('@')[0]}
           onSaveDeck={handleSaveTeacherDeck}
           onDeleteDeck={handleDeleteTeacherDeck}
+          onReorderDecks={handleReorderTeacherDecks}
+          onCreateFolder={handleCreateFolder}
+          onDeleteFolder={handleDeleteFolder}
           onStudyDeck={handleStudyTeacherDeck}
+        />
+      ) : activeMode === 'dialogue' ? (
+        <DialogueScreen
+          lang={lang}
+          onRecordPractice={handleRecordPractice}
+          onTtsUnavailable={handleTtsUnavailable}
+        />
+      ) : activeMode === 'community' ? (
+        <CommunityDecksScreen
+          lang={lang}
+          localPublicDecks={teacherDecks.filter((d) => d.isPublic)}
+          onStudyDeck={handleStudyTeacherDeck}
+          onCreateDeck={() => setActiveMode('teacher')}
         />
       ) : !activeCustomDeck && isVocabMode && loadingLevel ? (
         <div className="min-h-[60vh] flex items-center justify-center p-6">
@@ -564,6 +649,11 @@ export function App(): React.JSX.Element {
               onRateCard={handleRateCard}
               onJumpToWriting={handleJumpToWriting}
               onToggleShowPinyin={handleToggleShowPinyin}
+              onOpenCustomDecks={() => setActiveMode('teacher')}
+              personalDecks={teacherDecks}
+              personalFolders={deckFolders}
+              activeCustomDeckId={activeCustomDeck?.id ?? null}
+              onStudyPersonalDeck={handleStudyTeacherDeck}
               onTtsUnavailable={handleTtsUnavailable}
             />
           )}

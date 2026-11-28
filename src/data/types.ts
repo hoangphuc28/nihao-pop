@@ -1,13 +1,16 @@
 export type HskLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export type StudyMode =
+  | 'home'
   | 'study'
   | 'quiz'
   | 'tones'
   | 'writing'
+  | 'dialogue'
   | 'dictionary'
   | 'roadmap'
-  | 'teacher';
+  | 'teacher'
+  | 'community';
 
 export type ToneNumber = 1 | 2 | 3 | 4 | 5;
 

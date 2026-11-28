@@ -339,20 +339,20 @@ export function QuizScreen({
       : 0;
 
   return (
-    <section className="w-full max-w-4xl mx-auto flex flex-col gap-5">
-      {/* Top 2-Pill Sub-Tab Switcher */}
+    <section className="w-full max-w-6xl mx-auto flex flex-col gap-5">
+      {/* Top 2-Pill Sub-Tab Switcher (full-width on mobile, centered on desktop) */}
       <div className="flex items-center justify-center">
         <div
           role="group"
           aria-label="Quiz modes"
-          className="inline-flex items-center gap-2 p-1.5 rounded-2xl bg-white/85 backdrop-blur-md border-2 border-slate-200/90 shadow-sm"
+          className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center gap-2 p-1.5 rounded-2xl bg-white/85 backdrop-blur-md border-2 border-slate-200/90 shadow-sm"
         >
           <button
             type="button"
             aria-pressed={subTab === 'quick'}
             onClick={() => handleSwitchTab('quick')}
             className={[
-              'inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
+              'inline-flex items-center justify-center gap-2 px-3 sm:px-5 py-2.5 sm:py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
               subTab === 'quick'
                 ? 'bg-[#FF7A59] border-[#EA580C] text-white bevel-25d'
                 : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-100',
@@ -367,7 +367,7 @@ export function QuizScreen({
             aria-pressed={subTab === 'match'}
             onClick={() => handleSwitchTab('match')}
             className={[
-              'inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
+              'inline-flex items-center justify-center gap-2 px-3 sm:px-5 py-2.5 sm:py-2 rounded-xl border-2 border-b-[4px] font-display font-bold text-sm transition-all cursor-pointer select-none active:translate-y-[2px] active:border-b-2',
               subTab === 'match'
                 ? 'bg-[#8B5CF6] border-[#6D28D9] text-white bevel-25d'
                 : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-100',
@@ -383,7 +383,8 @@ export function QuizScreen({
       {subTab === 'quick' && (
         <>
           {!isQuizComplete && currentQuestion ? (
-            <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_290px] gap-6 items-start">
+              <div className="flex flex-col gap-4">
               {/* Progress Bar & Combo Pill */}
               <div className="flex items-center gap-3 px-1">
                 <div className="flex-1 h-2.5 rounded-full bg-slate-200/80 overflow-hidden">
@@ -509,6 +510,64 @@ export function QuizScreen({
                   );
                 })}
               </div>
+              </div>
+
+              {/* Right Widescreen Live Quiz Stats Panel */}
+              <aside className="hidden lg:flex flex-col gap-4">
+                <Card25D className="p-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="font-display text-base font-extrabold text-[#1E293B]">
+                      {t(lang, 'quiz.quickQuiz')}
+                    </span>
+                    <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-extrabold text-amber-700">
+                      +{xpEarned} XP
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-2xl bg-emerald-50 border border-emerald-200/80 p-3 text-center">
+                      <div className="font-display text-2xl font-extrabold text-[#059669] tabular-nums">
+                        {currentIndex > 0
+                          ? Math.round((correctCount / Math.max(1, currentIndex + (selectedIndex !== null ? 1 : 0))) * 100)
+                          : 100}%
+                      </div>
+                      <div className="text-[11px] font-bold text-slate-500">
+                        {t(lang, 'quiz.accuracy')}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl bg-orange-50 border border-orange-200/80 p-3 text-center">
+                      <div className="font-display text-2xl font-extrabold text-[#EA580C] tabular-nums">
+                        x{combo}
+                      </div>
+                      <div className="text-[11px] font-bold text-slate-500">Combo</div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-extrabold text-slate-500">
+                      <span>Progress</span>
+                      <span className="tabular-nums">
+                        {currentIndex + 1}/{questions.length}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {questions.map((q, idx) => (
+                        <div
+                          key={`${q.entry.id}-${idx}`}
+                          className={[
+                            'h-2.5 rounded-full transition-colors',
+                            idx < currentIndex
+                              ? 'bg-[#10B981]'
+                              : idx === currentIndex
+                                ? 'bg-[#FF7A59]'
+                                : 'bg-slate-200',
+                          ].join(' ')}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </Card25D>
+              </aside>
             </div>
           ) : (
             /* Quick Quiz Round Complete Card */

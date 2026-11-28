@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { VocabEntry } from '../../../data/types';
 import { createDefaultProgress, type ProgressState } from '../../../storage/progressStore';
@@ -150,7 +150,7 @@ describe('StudyScreen', () => {
     expect(unit1Pill).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: /Unit 2/i })).toBeInTheDocument();
     // Defaults to Due queue when due cards exist
-    expect(screen.getByText('你好')).toBeInTheDocument();
+    expect(within(screen.getByTestId('study-flashcard')).getByText('你好')).toBeInTheDocument();
   });
 
   it('flips flashcard on click or Space to reveal meaning, Hán-Việt badge, and 3 rating buttons', async () => {
@@ -177,7 +177,7 @@ describe('StudyScreen', () => {
     await user.click(screen.getByTestId('study-flashcard'));
 
     expect(flipSpy).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('xin chào')).toBeInTheDocument();
+    expect(within(screen.getByTestId('study-flashcard')).getByText('xin chào')).toBeInTheDocument();
     expect(screen.getByText('NHĨ HẢO')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Học lại/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Nhớ/i })).toBeInTheDocument();
@@ -209,7 +209,7 @@ describe('StudyScreen', () => {
     );
 
     // Card 1: 你好
-    expect(screen.getByText('你好')).toBeInTheDocument();
+    expect(within(screen.getByTestId('study-flashcard')).getByText('你好')).toBeInTheDocument();
     await user.click(screen.getByTestId('study-flashcard'));
     await user.click(screen.getByRole('button', { name: /Nhớ/i }));
 
@@ -217,7 +217,7 @@ describe('StudyScreen', () => {
     expect(correctSpy).toHaveBeenCalled();
 
     // Advanced to Card 2: 谢谢 (front side)
-    expect(screen.getByText('谢谢')).toBeInTheDocument();
+    expect(within(screen.getByTestId('study-flashcard')).getByText('谢谢')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Nhớ/i })).not.toBeInTheDocument();
 
     // Flip Card 2 via Space and rate via key '2'
@@ -226,7 +226,7 @@ describe('StudyScreen', () => {
 
     expect(onRateCard).toHaveBeenCalledWith('hsk1-002', 'good');
     // Advanced to Card 3: 再见
-    expect(screen.getByText('再见')).toBeInTheDocument();
+    expect(within(screen.getByTestId('study-flashcard')).getByText('再见')).toBeInTheDocument();
   });
 
   it('invokes onJumpToWriting(entry) when clicking Practice Writing on the back', async () => {
@@ -274,7 +274,7 @@ describe('StudyScreen', () => {
     await user.click(jumpUnit1Btn);
 
     // Back in Unit 1 studying first card
-    expect(screen.getByText('你好')).toBeInTheDocument();
+    expect(within(screen.getByTestId('study-flashcard')).getByText('你好')).toBeInTheDocument();
   });
 
   it('calls ttsEngine.speakChinese on speaker buttons and R shortcut, and notifies onTtsUnavailable when false', async () => {
@@ -368,6 +368,6 @@ describe('StudyScreen', () => {
     expect(screen.getByText('Đã ôn xong hôm nay!')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Chơi lại/i }));
-    expect(screen.getByText('你好')).toBeInTheDocument();
+    expect(within(screen.getByTestId('study-flashcard')).getByText('你好')).toBeInTheDocument();
   });
 });

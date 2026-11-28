@@ -4,7 +4,6 @@ import {
   Check,
   Cloud,
   Flame,
-  GraduationCap,
   LogOut,
   RefreshCw,
   Settings,
@@ -47,7 +46,6 @@ export function AccountModal({
 
   const [tab, setTab] = useState<'profile' | 'settings'>('profile');
   const [displayName, setDisplayName] = useState(user.displayName ?? '');
-  const [role, setRole] = useState<'student' | 'teacher'>(user.role ?? 'student');
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
 
@@ -59,7 +57,10 @@ export function AccountModal({
     e.preventDefault();
     setSaving(true);
     soundEngine.playPop();
-    await onUpdateProfile({ displayName: displayName.trim() || user.email || 'Learner', role });
+    await onUpdateProfile({
+      displayName: displayName.trim() || user.email || 'Learner',
+      role: user.role ?? 'student',
+    });
     setSaving(false);
     setSavedToast(true);
     window.setTimeout(() => setSavedToast(false), 2000);
@@ -181,46 +182,6 @@ export function AccountModal({
                   onChange={(e) => setDisplayName(e.target.value)}
                   className="w-full rounded-xl border-2 border-slate-200 px-3.5 py-2.5 text-sm font-bold text-[#1E293B] focus:border-[#FF7A59] focus:outline-none"
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-extrabold text-slate-600 mb-1.5">
-                  {t(lang, 'account.role')}
-                </label>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.playPop();
-                      setRole('student');
-                    }}
-                    className={[
-                      'flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-2.5 text-sm font-extrabold cursor-pointer',
-                      role === 'student'
-                        ? 'border-[#38BDF8] bg-sky-50 text-[#0284C7]'
-                        : 'border-slate-200 bg-white text-slate-600',
-                    ].join(' ')}
-                  >
-                    <User className="h-4 w-4" />
-                    <span>{t(lang, 'account.roleStudent')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.playPop();
-                      setRole('teacher');
-                    }}
-                    className={[
-                      'flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-2.5 text-sm font-extrabold cursor-pointer',
-                      role === 'teacher'
-                        ? 'border-[#FF7A59] bg-orange-50 text-[#EA580C]'
-                        : 'border-slate-200 bg-white text-slate-600',
-                    ].join(' ')}
-                  >
-                    <GraduationCap className="h-4 w-4" />
-                    <span>{t(lang, 'account.roleTeacher')}</span>
-                  </button>
-                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">

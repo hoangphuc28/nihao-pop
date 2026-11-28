@@ -312,31 +312,33 @@ export function TonesScreen({
   };
 
   return (
-    <div className="w-full max-w-3xl mx-auto space-y-5">
-      {/* Top 2-pill sub-tab switcher */}
+    <div className="w-full max-w-6xl mx-auto space-y-5">
+      {/* Top 2-pill sub-tab switcher (full-width on mobile, centered on desktop) */}
       <div className="flex justify-center">
         <div
           role="group"
           aria-label={t(lang, 'nav.tones')}
-          className="inline-flex items-center gap-2 p-1.5 rounded-2xl bg-white/90 border-2 border-slate-200 shadow-sm"
+          className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center gap-2 p-1.5 rounded-2xl bg-white/90 border-2 border-slate-200 shadow-sm"
         >
           <Button25D
             size="sm"
             color={subTab === 'trainer' ? 'coral' : 'white'}
             aria-pressed={subTab === 'trainer'}
             onClick={() => setSubTab('trainer')}
+            className="w-full sm:w-auto"
           >
-            <AudioLines className="w-4 h-4" />
-            {t(lang, 'tones.toneTrainer')}
+            <AudioLines className="w-4 h-4 shrink-0" />
+            <span className="truncate">{t(lang, 'tones.toneTrainer')}</span>
           </Button25D>
           <Button25D
             size="sm"
             color={subTab === 'listening' ? 'sky' : 'white'}
             aria-pressed={subTab === 'listening'}
             onClick={() => setSubTab('listening')}
+            className="w-full sm:w-auto"
           >
-            <Headphones className="w-4 h-4" />
-            {t(lang, 'tones.listeningQuiz')}
+            <Headphones className="w-4 h-4 shrink-0" />
+            <span className="truncate">{t(lang, 'tones.listeningQuiz')}</span>
           </Button25D>
         </div>
       </div>
@@ -358,7 +360,8 @@ export function TonesScreen({
               startNewTrainerRound,
             )
           ) : currentTrainerEntry ? (
-            <Card25D className="p-6 sm:p-8 space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_290px] gap-6 items-start">
+              <Card25D className="p-6 sm:p-8 space-y-6">
               {/* Progress bar header */}
               <div className="flex items-center justify-between gap-4">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-sm font-bold">
@@ -535,7 +538,35 @@ export function TonesScreen({
                   </Button25D>
                 )}
               </div>
-            </Card25D>
+              </Card25D>
+
+              {/* Right Widescreen 4-Tone Quick Guide */}
+              <aside className="hidden lg:flex flex-col gap-4">
+                <Card25D className="p-5 space-y-3.5">
+                  <h3 className="font-display text-base font-extrabold text-[#1E293B]">
+                    {t(lang, 'tones.toneTrainer')}
+                  </h3>
+                  <div className="space-y-2">
+                    {[
+                      { num: 1, mark: 'ā', color: 'text-[#EF4444] bg-red-50 border-red-200', label: t(lang, 'tones.tone1') },
+                      { num: 2, mark: 'á', color: 'text-[#D97706] bg-amber-50 border-amber-200', label: t(lang, 'tones.tone2') },
+                      { num: 3, mark: 'ǎ', color: 'text-[#059669] bg-emerald-50 border-emerald-200', label: t(lang, 'tones.tone3') },
+                      { num: 4, mark: 'à', color: 'text-[#0284C7] bg-sky-50 border-sky-200', label: t(lang, 'tones.tone4') },
+                    ].map((tone) => (
+                      <div
+                        key={tone.num}
+                        className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${tone.color}`}
+                      >
+                        <span className="font-display text-xl font-extrabold w-6 text-center">
+                          {tone.mark}
+                        </span>
+                        <span className="text-xs font-extrabold">{tone.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                </Card25D>
+              </aside>
+            </div>
           ) : null}
         </>
       )}

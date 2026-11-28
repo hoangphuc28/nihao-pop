@@ -155,14 +155,12 @@ describe('App integration', () => {
     vi.useRealTimers();
   });
 
-  it('enters WorkspaceShell directly without SplashScreen and opens AuthModal from Account icon', async () => {
+  it('lands on HomeScreen first and opens AuthModal from Account icon', async () => {
     render(<App />);
-
-    // No splash start button — goes straight into the workspace
-    expect(screen.queryByRole('button', { name: /Bắt đầu học/i })).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByLabelText('Sidebar navigation')).toBeInTheDocument();
+      expect(screen.getByText(/Chào mừng đến với NihaoPop/i)).toBeInTheDocument();
     });
 
     // Clicking the Account / Sign In button opens AuthModal with Google, Facebook, and Email options
@@ -174,17 +172,23 @@ describe('App integration', () => {
     });
   });
 
-  it('triggers AuthModal trial prompt once guest reaches the free action limit', async () => {
+  it('triggers AuthModal trial prompt silently once guest reaches the free action limit', async () => {
     // Seed 7 prior guest actions so the 8th study rating hits GUEST_TRIAL_LIMIT (8)
     localStorage.setItem('nihaopop_guest_actions_v1', '7');
     render(<App />);
 
+    // Guest trial remaining pill is intentionally hidden (silent tracking)
+    expect(screen.queryByText(/lượt thử miễn phí/i)).not.toBeInTheDocument();
+
+    const sidebar = screen.getByLabelText('Sidebar navigation');
+    fireEvent.click(within(sidebar).getByRole('button', { name: /Học thẻ/i }));
+
     await waitFor(() => {
-      expect(screen.getByText('你好')).toBeInTheDocument();
+      expect(screen.getByTestId('study-flashcard')).toBeInTheDocument();
     });
 
     // Flip flashcard and rate "Nhớ"
-    fireEvent.click(screen.getByText('你好'));
+    fireEvent.click(screen.getByTestId('study-flashcard'));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Nhớ/i })).toBeInTheDocument();
     });
@@ -195,8 +199,7 @@ describe('App integration', () => {
     });
   });
 
-  it('switches across all 5 modes with 1 click when splash is already seen', async () => {
-    sessionStorage.setItem('nihaopop_splash_seen', '1');
+  it('switches across modes from Home with 1 click', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -205,8 +208,14 @@ describe('App integration', () => {
 
     const sidebar = screen.getByLabelText('Sidebar navigation');
 
-    // Study mode is active by default
-    expect(within(sidebar).getByRole('button', { name: /Học thẻ/i })).toHaveAttribute('aria-current', 'page');
+    // Home mode is active by default
+    expect(within(sidebar).getByRole('button', { name: /Trang chủ/i })).toHaveAttribute('aria-current', 'page');
+
+    // Switch to Study
+    fireEvent.click(within(sidebar).getByRole('button', { name: /Học thẻ/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('study-flashcard')).toBeInTheDocument();
+    });
 
     // Switch to Quiz
     fireEvent.click(within(sidebar).getByRole('button', { name: /Trắc nghiệm/i }));
@@ -230,6 +239,12 @@ describe('App integration', () => {
     fireEvent.click(within(sidebar).getByRole('button', { name: /Từ điển/i }));
     await waitFor(() => {
       expect(screen.getByPlaceholderText(/Tìm chữ Hán, Pinyin/i)).toBeInTheDocument();
+    });
+
+    // Switch to Community
+    fireEvent.click(within(sidebar).getByRole('button', { name: /Cộng đồng/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Khám phá Bộ từ Cộng đồng/i)).toBeInTheDocument();
     });
   });
 
@@ -286,11 +301,18 @@ describe('App integration', () => {
 
     render(<App />);
 
+    // HSK level strip is hidden on HomeScreen and appears once entering a study mode
+    expect(screen.queryByRole('group', { name: 'HSK levels' })).not.toBeInTheDocument();
+
+    const sidebar = screen.getByLabelText('Sidebar navigation');
+    fireEvent.click(within(sidebar).getByRole('button', { name: /Học thẻ/i }));
+
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /1 cần ôn/i })).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /^HSK 2$/i }));
+    const levelGroup = screen.getByRole('group', { name: 'HSK levels' });
+    fireEvent.click(within(levelGroup).getByRole('button', { name: /^HSK 2$/i }));
 
     await waitFor(() => {
       expect(loadHskLevelMock).toHaveBeenCalledWith(2);

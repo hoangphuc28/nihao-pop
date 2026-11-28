@@ -1,18 +1,21 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AudioLines,
   BellRing,
   BookOpen,
-  Cloud,
+  ChevronDown,
   Flame,
+  Folder,
+  FolderHeart,
   Gamepad2,
-  GraduationCap,
+  Globe,
+  Home,
   Languages,
   Layers,
-  LogIn,
   Map as MapIcon,
+  Menu,
+  MessageCircle,
   PenTool,
-  Sparkles,
   Target,
   UserCircle2,
   Volume2,
@@ -22,6 +25,7 @@ import {
 import type { HskLevel, StudyMode } from '../data/types';
 import { ALL_HSK_LEVELS, formatHskLabel } from '../data/vocabLoader';
 import type { ProgressState } from '../storage/progressStore';
+import type { TeacherDeck } from '../storage/teacherStore';
 import { soundEngine } from '../audio/soundEngine';
 import { t } from '../i18n';
 
@@ -43,8 +47,10 @@ export interface WorkspaceShellProps {
   isLoading?: boolean;
   guestActionsLeft?: number | null;
   activeCustomDeckTitle?: string | null;
+  personalDecks?: TeacherDeck[];
   onSelectMode: (mode: StudyMode) => void;
   onSelectLevel: (level: HskLevel) => void;
+  onSelectCustomDeck?: (deck: TeacherDeck) => void;
   onToggleLang: () => void;
   onToggleSfx: () => void;
   onOpenAuth?: () => void;
@@ -60,7 +66,17 @@ interface NavItemConfig {
   Icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
 }
 
-const CORE_NAV_ITEMS: readonly NavItemConfig[] = [
+const SIDEBAR_CORE_NAV_ITEMS: readonly NavItemConfig[] = [
+  { mode: 'home', labelKey: 'nav.home', Icon: Home },
+  { mode: 'study', labelKey: 'nav.study', Icon: Layers },
+  { mode: 'quiz', labelKey: 'nav.quiz', Icon: Gamepad2 },
+  { mode: 'tones', labelKey: 'nav.tones', Icon: AudioLines },
+  { mode: 'writing', labelKey: 'nav.writing', Icon: PenTool },
+  { mode: 'dialogue', labelKey: 'nav.dialogue', Icon: MessageCircle },
+  { mode: 'dictionary', labelKey: 'nav.dictionary', Icon: BookOpen },
+];
+
+const MOBILE_BOTTOM_NAV_ITEMS: readonly NavItemConfig[] = [
   { mode: 'study', labelKey: 'nav.study', Icon: Layers },
   { mode: 'quiz', labelKey: 'nav.quiz', Icon: Gamepad2 },
   { mode: 'tones', labelKey: 'nav.tones', Icon: AudioLines },
@@ -70,31 +86,46 @@ const CORE_NAV_ITEMS: readonly NavItemConfig[] = [
 
 const EXTRA_NAV_ITEMS: readonly NavItemConfig[] = [
   { mode: 'roadmap', labelKey: 'nav.roadmap', Icon: MapIcon },
-  { mode: 'teacher', labelKey: 'nav.teacher', Icon: GraduationCap },
+  { mode: 'teacher', labelKey: 'nav.teacher', Icon: FolderHeart },
+  { mode: 'community', labelKey: 'nav.community', Icon: Globe },
 ];
 
-function BrandMark({ compact = false }: { compact?: boolean }) {
+function BrandMark({
+  compact = false,
+  iconOnly = false,
+  onClick,
+}: {
+  compact?: boolean;
+  iconOnly?: boolean;
+  onClick?: () => void;
+}) {
   return (
-    <div className="flex items-center gap-2.5 select-none">
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex items-center gap-2.5 select-none cursor-pointer text-left focus:outline-none"
+    >
       <img
         src="/icon-192.svg"
         alt="NihaoPop icon"
-        width={compact ? 32 : 38}
-        height={compact ? 32 : 38}
-        className={compact ? 'w-8 h-8 drop-shadow-xs' : 'w-9 h-9 drop-shadow-xs'}
+        width={compact ? 30 : 36}
+        height={compact ? 30 : 36}
+        className={compact ? 'w-7.5 h-7.5 drop-shadow-xs shrink-0' : 'w-9 h-9 drop-shadow-xs shrink-0'}
       />
-      <span
-        className={[
-          'font-display font-extrabold tracking-tight leading-none',
-          compact ? 'text-xl' : 'text-2xl',
-        ].join(' ')}
-      >
-        <span className="text-[#1E293B]">Nihao</span>
-        <span className="bg-gradient-to-r from-[#FF5A5F] via-[#FF7A59] to-[#F59E0B] bg-clip-text text-transparent">
-          Pop
+      {!iconOnly && (
+        <span
+          className={[
+            'font-display font-extrabold tracking-tight leading-none',
+            compact ? 'text-xl' : 'text-2xl',
+          ].join(' ')}
+        >
+          <span className="text-[#1E293B]">Nihao</span>
+          <span className="bg-gradient-to-r from-[#FF5A5F] via-[#FF7A59] to-[#F59E0B] bg-clip-text text-transparent">
+            Pop
+          </span>
         </span>
-      </span>
-    </div>
+      )}
+    </button>
   );
 }
 
@@ -104,12 +135,12 @@ export function WorkspaceShell({
   dueCount,
   progress,
   user = null,
-  syncing = false,
   isLoading = false,
-  guestActionsLeft = null,
   activeCustomDeckTitle = null,
+  personalDecks = [],
   onSelectMode,
   onSelectLevel,
+  onSelectCustomDeck,
   onToggleLang,
   onToggleSfx,
   onOpenAuth,
@@ -118,38 +149,83 @@ export function WorkspaceShell({
   children,
 }: WorkspaceShellProps): React.JSX.Element {
   const { lang, sfxEnabled, dailyGoal } = progress.preferences;
-  const goalPct = Math.min(100, Math.round((progress.todayReviewed / Math.max(1, dailyGoal)) * 100));
+  const [deckPickerOpen, setDeckPickerOpen] = useState<boolean>(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const deckPickerRef = useRef<HTMLDivElement | null>(null);
+
+  const playablePersonalDecks = personalDecks.filter((d) => d.items.length > 0);
+  const isStudyMode =
+    activeMode === 'study' ||
+    activeMode === 'quiz' ||
+    activeMode === 'tones' ||
+    activeMode === 'writing' ||
+    activeMode === 'dictionary';
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    if (!deckPickerOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (deckPickerRef.current && !deckPickerRef.current.contains(e.target as Node)) {
+        setDeckPickerOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [deckPickerOpen]);
+
+  const goalPct = Math.min(
+    100,
+    Math.round((progress.todayReviewed / Math.max(1, dailyGoal)) * 100),
+  );
+
+  const desktopPadLeft = 'lg:pl-60';
 
   return (
     <div className="study-canvas min-h-screen w-full text-[#1E293B] flex flex-col">
-      {/* Desktop Fixed Left Sidebar (240px / w-60) */}
-      <aside className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-60 z-30 bg-white/92 backdrop-blur-md border-r-2 border-slate-200/90 px-4 py-5 justify-between overflow-y-auto">
+      {/* Desktop Left Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-60 z-30 bg-white/92 backdrop-blur-md border-r-2 border-slate-200/90 py-4 px-4 justify-between overflow-x-hidden overflow-y-auto">
         <div className="space-y-5">
-          <div className="px-1">
-            <BrandMark />
+          {/* Sidebar Brand Header */}
+          <div className="flex items-center px-1">
+            <BrandMark
+              onClick={() => {
+                soundEngine.playPop();
+                onSelectMode('home');
+              }}
+            />
           </div>
 
           <nav aria-label="Sidebar navigation" className="space-y-1">
-            {CORE_NAV_ITEMS.map(({ mode, labelKey, Icon }) => {
+            {SIDEBAR_CORE_NAV_ITEMS.map(({ mode, labelKey, Icon }) => {
               const isActive = activeMode === mode;
+              const label = t(lang, labelKey);
               return (
                 <button
                   key={mode}
                   type="button"
+                  aria-label={label}
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => {
                     soundEngine.playPop();
                     onSelectMode(mode);
                   }}
                   className={[
-                    'w-full flex items-center gap-3 rounded-2xl px-3.5 py-2.5 font-display font-bold text-base transition-all cursor-pointer border-2',
+                    'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl font-display font-bold text-base transition-all cursor-pointer border-2',
                     isActive
                       ? 'bg-[#FF7A59] border-[#EA580C] border-b-[4px] text-white bevel-25d shadow-xs'
                       : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-100/90 hover:text-[#1E293B]',
                   ].join(' ')}
                 >
                   <Icon className="w-5 h-5 shrink-0" aria-hidden={true} />
-                  <span>{t(lang, labelKey)}</span>
+                  <span className="truncate">{label}</span>
                 </button>
               );
             })}
@@ -158,34 +234,42 @@ export function WorkspaceShell({
 
             {EXTRA_NAV_ITEMS.map(({ mode, labelKey, Icon }) => {
               const isActive = activeMode === mode;
+              const label = t(lang, labelKey);
               return (
                 <button
                   key={mode}
                   type="button"
+                  aria-label={label}
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => {
                     soundEngine.playPop();
                     onSelectMode(mode);
                   }}
                   className={[
-                    'w-full flex items-center gap-3 rounded-2xl px-3.5 py-2.5 font-display font-bold text-base transition-all cursor-pointer border-2',
+                    'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl font-display font-bold text-base transition-all cursor-pointer border-2',
                     isActive
                       ? 'bg-[#38BDF8] border-[#0284C7] border-b-[4px] text-white bevel-25d shadow-xs'
                       : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-100/90 hover:text-[#1E293B]',
                   ].join(' ')}
                 >
                   <Icon className="w-5 h-5 shrink-0" aria-hidden={true} />
-                  <span>{t(lang, labelKey)}</span>
+                  <span className="truncate">{label}</span>
                 </button>
               );
             })}
           </nav>
         </div>
 
-        {/* Bottom Stats, Account & Controls */}
-        <div className="space-y-2.5 pt-4">
-          {/* Streak & Daily Goal */}
-          <div className="rounded-2xl bg-slate-50/95 border-2 border-slate-200/90 p-3 space-y-2">
+        {/* Clean Minimal Bottom Streak + Daily Goal Card */}
+        <div className="pt-4">
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playPop();
+              onSelectMode('roadmap');
+            }}
+            className="w-full text-left rounded-2xl bg-slate-50/95 hover:bg-slate-100/80 border-2 border-slate-200/90 p-3 space-y-2 transition-colors cursor-pointer"
+          >
             <div className="flex items-center justify-between text-xs font-extrabold">
               <span className="inline-flex items-center gap-1.5 text-[#EA580C]">
                 <Flame className="w-4 h-4 fill-[#FF7A59] text-[#EA580C]" aria-hidden="true" />
@@ -206,136 +290,220 @@ export function WorkspaceShell({
               aria-valuenow={progress.todayReviewed}
               aria-valuemin={0}
               aria-valuemax={dailyGoal}
-              className="h-2.5 w-full rounded-full bg-slate-200/80 overflow-hidden"
+              className="h-2 w-full rounded-full bg-slate-200/80 overflow-hidden"
             >
               <div
                 className="h-full rounded-full bg-gradient-to-r from-[#10B981] to-[#34D399] transition-all duration-300"
                 style={{ width: `${goalPct}%` }}
               />
             </div>
-          </div>
-
-          {/* Account / Google Sign-in Widget */}
-          {(onOpenAuth || onOpenAccount) && (
-            user ? (
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.playPop();
-                  onOpenAccount?.();
-                }}
-                className="w-full text-left rounded-2xl bg-emerald-50/80 border-2 border-emerald-200/80 hover:border-emerald-300 p-2.5 flex items-center gap-2.5 transition-colors cursor-pointer"
-              >
-                {user.avatarUrl ? (
-                  <img
-                    src={user.avatarUrl}
-                    alt=""
-                    className="h-8 w-8 rounded-full border border-emerald-300 shrink-0 object-cover"
-                  />
-                ) : (
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-xs font-extrabold text-white">
-                    {(user.displayName || user.email || 'U')[0].toUpperCase()}
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-extrabold text-[#1E293B] truncate">
-                    {user.displayName || user.email}
-                  </div>
-                  <div className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">
-                    <Cloud className="w-3 h-3" aria-hidden="true" />
-                    <span>{syncing ? t(lang, 'auth.syncing') : t(lang, 'auth.cloudSynced')}</span>
-                  </div>
-                </div>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.playPop();
-                  onOpenAuth?.();
-                }}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-white border-2 border-slate-200 border-b-[4px] border-b-slate-300 px-3 py-2 text-xs font-display font-extrabold text-[#1E293B] hover:border-[#FF7A59] hover:text-[#EA580C] active:translate-y-[1px] cursor-pointer"
-              >
-                <LogIn className="w-4 h-4 text-[#FF7A59]" aria-hidden="true" />
-                <span>{t(lang, 'auth.signIn')}</span>
-              </button>
-            )
-          )}
-
-          {/* Lang & Sound toggles */}
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playPop();
-                onToggleLang();
-              }}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white border-2 border-slate-200 border-b-[3px] border-b-slate-300 px-2.5 py-2 text-xs font-extrabold text-slate-700 hover:bg-slate-50 active:translate-y-[1px] cursor-pointer"
-            >
-              <Languages className="w-4 h-4 text-[#38BDF8]" aria-hidden="true" />
-              <span>{lang === 'vi' ? 'VI / EN' : 'EN / VI'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onToggleSfx}
-              aria-label={sfxEnabled ? t(lang, 'nav.soundOn') : t(lang, 'nav.soundOff')}
-              title={sfxEnabled ? t(lang, 'nav.soundOn') : t(lang, 'nav.soundOff')}
-              className={[
-                'inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-b-[3px] px-2.5 py-2 text-xs font-extrabold active:translate-y-[1px] cursor-pointer',
-                sfxEnabled
-                  ? 'bg-emerald-50 border-emerald-200 border-b-emerald-300 text-emerald-700'
-                  : 'bg-slate-100 border-slate-200 border-b-slate-300 text-slate-500',
-              ].join(' ')}
-            >
-              {sfxEnabled ? (
-                <Volume2 className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <VolumeX className="w-4 h-4" aria-hidden="true" />
-              )}
-              <span>{sfxEnabled ? 'SFX' : 'OFF'}</span>
-            </button>
-          </div>
+          </button>
         </div>
       </aside>
 
-      {/* Top Slim Bar (Desktop h-14, Mobile 2-row compact header) */}
-      <header className="sticky top-0 z-20 lg:pl-60 bg-white/88 backdrop-blur-md border-b-2 border-slate-200/80">
-        {/* Mobile Row 1: Brand + Roadmap/Teacher + Account + Lang/Sound */}
-        <div className="flex lg:hidden items-center justify-between px-4 pt-2.5 pb-1.5 gap-2">
-          <BrandMark compact />
-          <div className="flex items-center gap-1.5">
+      {/* Mobile Slide-Out Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation menu"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div className="relative z-10 w-[280px] max-w-[85vw] h-full bg-white border-r-2 border-slate-200 shadow-2xl flex flex-col justify-between p-4 overflow-y-auto">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <BrandMark
+                  compact
+                  onClick={() => {
+                    soundEngine.playPop();
+                    onSelectMode('home');
+                    setMobileMenuOpen(false);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close menu"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-[#1E293B] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <nav aria-label="Mobile drawer navigation" className="space-y-1">
+                {SIDEBAR_CORE_NAV_ITEMS.map(({ mode, labelKey, Icon }) => {
+                  const isActive = activeMode === mode;
+                  const label = t(lang, labelKey);
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={() => {
+                        soundEngine.playPop();
+                        onSelectMode(mode);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={[
+                        'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl font-display font-bold text-base transition-all cursor-pointer border-2',
+                        isActive
+                          ? 'bg-[#FF7A59] border-[#EA580C] border-b-[4px] text-white bevel-25d shadow-xs'
+                          : 'bg-transparent border-transparent text-slate-700 hover:bg-slate-100',
+                      ].join(' ')}
+                    >
+                      <Icon className="w-5 h-5 shrink-0" aria-hidden={true} />
+                      <span className="truncate">{label}</span>
+                    </button>
+                  );
+                })}
+
+                <div className="my-2.5 border-t border-slate-200/80" />
+
+                {EXTRA_NAV_ITEMS.map(({ mode, labelKey, Icon }) => {
+                  const isActive = activeMode === mode;
+                  const label = t(lang, labelKey);
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={() => {
+                        soundEngine.playPop();
+                        onSelectMode(mode);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={[
+                        'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl font-display font-bold text-base transition-all cursor-pointer border-2',
+                        isActive
+                          ? 'bg-[#38BDF8] border-[#0284C7] border-b-[4px] text-white bevel-25d shadow-xs'
+                          : 'bg-transparent border-transparent text-slate-700 hover:bg-slate-100',
+                      ].join(' ')}
+                    >
+                      <Icon className="w-5 h-5 shrink-0" aria-hidden={true} />
+                      <span className="truncate">{label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            {/* Mobile Drawer Footer: Streak + Lang + SFX */}
+            <div className="pt-4 mt-4 border-t border-slate-100 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playPop();
+                  onSelectMode('roadmap');
+                  setMobileMenuOpen(false);
+                }}
+                className="w-full text-left rounded-2xl bg-slate-50 border-2 border-slate-200 p-3 space-y-2 cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-xs font-extrabold">
+                  <span className="inline-flex items-center gap-1.5 text-[#EA580C]">
+                    <Flame className="w-4 h-4 fill-[#FF7A59] text-[#EA580C]" aria-hidden="true" />
+                    <span>{t(lang, 'nav.streakDays', { count: progress.dailyStreak })}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-slate-600">
+                    <Target className="w-3.5 h-3.5 text-[#10B981]" aria-hidden="true" />
+                    <span>
+                      {t(lang, 'nav.dailyGoal', {
+                        done: progress.todayReviewed,
+                        goal: dailyGoal,
+                      })}
+                    </span>
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-slate-200/80 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#10B981] to-[#34D399]"
+                    style={{ width: `${goalPct}%` }}
+                  />
+                </div>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playPop();
+                    onToggleLang();
+                  }}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-white border-2 border-slate-200 text-xs font-extrabold text-slate-700 cursor-pointer"
+                >
+                  <Languages className="w-4 h-4 text-[#38BDF8]" />
+                  <span>{lang === 'vi' ? 'Tiếng Việt' : 'English'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleSfx}
+                  className={[
+                    'inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border-2 text-xs font-extrabold cursor-pointer',
+                    sfxEnabled
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : 'bg-slate-100 border-slate-200 text-slate-500',
+                  ].join(' ')}
+                >
+                  {sfxEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                  <span>SFX</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Top Slim Bar */}
+      <header
+        className={[
+          'sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b-2 border-slate-200/80',
+          desktopPadLeft,
+        ].join(' ')}
+      >
+        {/* Mobile Row 1: Airy, clutter-free header with Drawer Menu button + Brand + Due + Account */}
+        <div className="flex lg:hidden items-center justify-between px-3.5 h-14 gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => {
                 soundEngine.playPop();
-                onSelectMode('roadmap');
+                setMobileMenuOpen(true);
               }}
-              aria-label={t(lang, 'nav.roadmap')}
-              className={[
-                'rounded-xl border p-1.5 cursor-pointer',
-                activeMode === 'roadmap'
-                  ? 'bg-sky-50 border-sky-300 text-[#0284C7]'
-                  : 'bg-slate-100 border-slate-200 text-slate-600',
-              ].join(' ')}
+              aria-label="Open menu"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-50 border-2 border-slate-200 text-slate-700 active:scale-95 transition-transform cursor-pointer shrink-0"
             >
-              <MapIcon className="w-4 h-4" />
+              <Menu className="w-5 h-5" />
             </button>
+            <BrandMark
+              compact
+              onClick={() => {
+                soundEngine.playPop();
+                onSelectMode('home');
+              }}
+            />
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
                 soundEngine.playPop();
-                onSelectMode('teacher');
+                onSelectMode('study');
               }}
-              aria-label={t(lang, 'nav.teacher')}
               className={[
-                'rounded-xl border p-1.5 cursor-pointer',
-                activeMode === 'teacher'
-                  ? 'bg-orange-50 border-orange-300 text-[#EA580C]'
-                  : 'bg-slate-100 border-slate-200 text-slate-600',
+                'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold border-2 cursor-pointer',
+                dueCount > 0
+                  ? 'bg-[#FFF7ED] border-[#FDBA74] text-[#EA580C]'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-700',
               ].join(' ')}
             >
-              <GraduationCap className="w-4 h-4" />
+              <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{dueCount}</span>
             </button>
+
             {(onOpenAuth || onOpenAccount) && (
               <button
                 type="button"
@@ -346,51 +514,39 @@ export function WorkspaceShell({
                 }}
                 aria-label={user ? t(lang, 'account.title') : t(lang, 'auth.signIn')}
                 className={[
-                  'rounded-xl border p-1.5 cursor-pointer flex items-center justify-center',
+                  'inline-flex h-10 w-10 items-center justify-center rounded-xl border-2 cursor-pointer',
                   user
                     ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
                     : 'bg-[#FF7A59] border-[#EA580C] text-white',
                 ].join(' ')}
               >
                 {user?.avatarUrl ? (
-                  <img src={user.avatarUrl} alt="" className="w-4 h-4 rounded-full object-cover" />
+                  <img
+                    src={user.avatarUrl}
+                    alt=""
+                    className="w-7 h-7 rounded-full object-cover"
+                  />
                 ) : (
-                  <UserCircle2 className="w-4 h-4" />
+                  <UserCircle2 className="w-5 h-5" />
                 )}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playPop();
-                onToggleLang();
-              }}
-              aria-label="Toggle language"
-              className="rounded-xl bg-slate-100 border border-slate-200 px-2 py-1 text-xs font-extrabold text-slate-700 cursor-pointer"
-            >
-              {lang.toUpperCase()}
-            </button>
-            <button
-              type="button"
-              onClick={onToggleSfx}
-              aria-label={sfxEnabled ? t(lang, 'nav.soundOn') : t(lang, 'nav.soundOff')}
-              className="rounded-xl bg-slate-100 border border-slate-200 p-1.5 text-slate-700 cursor-pointer"
-            >
-              {sfxEnabled ? (
-                <Volume2 className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-              ) : (
-                <VolumeX className="w-4 h-4 text-slate-400" aria-hidden="true" />
-              )}
-            </button>
           </div>
         </div>
 
-        {/* Shared HSK 3.0 (1–6 & 7–9) Level Selector OR Active Teacher Deck Pill + Due Badge */}
-        <div className="h-12 lg:h-14 px-4 lg:px-6 flex items-center justify-between gap-3">
-          {activeCustomDeckTitle ? (
+        {/* Contextual Top Bar: On mobile only visible in study modes; on desktop always visible */}
+        <div
+          className={[
+            'px-3.5 lg:px-6 items-center justify-between gap-2.5',
+            isStudyMode
+              ? 'flex h-12 lg:h-14 border-t border-slate-100 lg:border-t-0'
+              : 'hidden lg:flex lg:h-14',
+          ].join(' ')}
+        >
+          {activeCustomDeckTitle && isStudyMode ? (
             <div className="flex items-center gap-2 min-w-0">
               <span className="inline-flex items-center gap-2 rounded-full bg-violet-100 border-2 border-violet-300 px-3.5 py-1 text-xs sm:text-sm font-display font-extrabold text-violet-900 truncate">
-                <GraduationCap className="w-4 h-4 shrink-0" />
+                <FolderHeart className="w-4 h-4 shrink-0" />
                 <span className="truncate">
                   {t(lang, 'nav.customDeck', { title: activeCustomDeckTitle })}
                 </span>
@@ -409,52 +565,94 @@ export function WorkspaceShell({
                 </button>
               )}
             </div>
-          ) : (
-            <div
-              role="group"
-              aria-label="HSK levels"
-              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1"
-            >
-              {ALL_HSK_LEVELS.map((level) => {
-                const isSelected = activeLevel === level;
-                return (
+          ) : isStudyMode ? (
+            <div className="flex items-center gap-2 min-w-0 w-full lg:w-auto">
+              <div
+                role="group"
+                aria-label="HSK levels"
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1"
+              >
+                {ALL_HSK_LEVELS.map((level) => {
+                  const isSelected = activeLevel === level;
+                  return (
+                    <button
+                      key={level}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => {
+                        soundEngine.playPop();
+                        onSelectLevel(level);
+                      }}
+                      className={[
+                        'shrink-0 rounded-full px-3 sm:px-3.5 py-1 sm:py-1.5 text-xs sm:text-sm font-display font-bold border-2 transition-all cursor-pointer',
+                        isSelected
+                          ? 'bg-[#1E293B] border-[#0F172A] text-white shadow-xs'
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:text-[#1E293B]',
+                      ].join(' ')}
+                    >
+                      {formatHskLabel(level)}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Quick Personal Deck Switcher across Study, Quiz, Tones, Writing, Dictionary */}
+              {playablePersonalDecks.length > 0 && onSelectCustomDeck && (
+                <div ref={deckPickerRef} className="relative shrink-0">
                   <button
-                    key={level}
                     type="button"
-                    aria-pressed={isSelected}
                     onClick={() => {
                       soundEngine.playPop();
-                      onSelectLevel(level);
+                      setDeckPickerOpen((prev) => !prev);
                     }}
-                    className={[
-                      'shrink-0 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-display font-bold border-2 transition-all cursor-pointer',
-                      isSelected
-                        ? 'bg-[#1E293B] border-[#0F172A] text-white shadow-xs'
-                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:text-[#1E293B]',
-                    ].join(' ')}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-violet-50 hover:bg-violet-100 border-2 border-violet-200 px-3 py-1 sm:py-1.5 text-xs sm:text-sm font-display font-bold text-violet-800 transition-colors cursor-pointer"
                   >
-                    {formatHskLabel(level)}
+                    <FolderHeart className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                    <span className="hidden sm:inline">{t(lang, 'nav.teacher')}</span>
+                    <ChevronDown className="w-3.5 h-3.5 text-violet-500" />
                   </button>
-                );
-              })}
+
+                  {deckPickerOpen && (
+                    <div className="absolute right-0 sm:left-0 mt-2 w-64 max-h-72 overflow-y-auto rounded-2xl bg-white border-2 border-slate-200 shadow-lg p-1.5 z-40 space-y-1">
+                      {playablePersonalDecks.map((deck) => (
+                        <button
+                          key={deck.id}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playPop();
+                            onSelectCustomDeck(deck);
+                            setDeckPickerOpen(false);
+                          }}
+                          className="w-full text-left rounded-xl px-3 py-2 hover:bg-violet-50 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold text-[#1E293B] truncate">
+                              {deck.title || (lang === 'vi' ? 'Bộ từ mới' : 'New Deck')}
+                            </div>
+                            {deck.folder && (
+                              <div className="inline-flex items-center gap-1 text-[10px] font-bold text-violet-600">
+                                <Folder className="w-2.5 h-2.5" />
+                                <span>{deck.folder}</span>
+                              </div>
+                            )}
+                          </div>
+                          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold text-slate-600">
+                            {deck.items.length}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="font-display font-extrabold text-base sm:text-lg text-[#1E293B] truncate">
+              {t(lang, `nav.${activeMode}`)}
             </div>
           )}
 
-          <div className="flex items-center gap-2 shrink-0">
-            {!user && guestActionsLeft !== null && guestActionsLeft > 0 && guestActionsLeft <= 4 && (
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.playPop();
-                  onOpenAuth?.();
-                }}
-                className="hidden sm:inline-flex items-center gap-1 rounded-full bg-amber-50 border-2 border-amber-200 px-3 py-1 text-xs font-extrabold text-amber-800 hover:bg-amber-100 cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-                <span>{t(lang, 'auth.trialRemaining', { left: guestActionsLeft })}</span>
-              </button>
-            )}
-
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -462,7 +660,7 @@ export function WorkspaceShell({
                 onSelectMode('study');
               }}
               className={[
-                'shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-extrabold border-2 transition-all cursor-pointer',
+                'shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 sm:px-3.5 py-1 sm:py-1.5 text-xs sm:text-sm font-extrabold border-2 transition-all cursor-pointer',
                 dueCount > 0
                   ? 'bg-[#FFF7ED] border-[#FDBA74] text-[#EA580C] hover:bg-[#FFEDD5]'
                   : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100',
@@ -472,7 +670,39 @@ export function WorkspaceShell({
               <span>{t(lang, 'nav.dueBadge', { count: dueCount })}</span>
             </button>
 
-            {/* Desktop Top-Right Account Icon */}
+            {/* Desktop compact Lang + SFX + Account controls neatly grouped in Top Bar */}
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playPop();
+                onToggleLang();
+              }}
+              title={lang === 'vi' ? 'Switch to English' : 'Chuyển sang Tiếng Việt'}
+              className="hidden lg:inline-flex h-9 items-center gap-1.5 rounded-full bg-white border-2 border-slate-200 px-3 text-xs font-extrabold text-slate-700 hover:border-slate-300 cursor-pointer"
+            >
+              <Languages className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
+              <span>{lang.toUpperCase()}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleSfx}
+              aria-label={sfxEnabled ? t(lang, 'nav.soundOn') : t(lang, 'nav.soundOff')}
+              title={sfxEnabled ? t(lang, 'nav.soundOn') : t(lang, 'nav.soundOff')}
+              className={[
+                'hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-full border-2 transition-colors cursor-pointer',
+                sfxEnabled
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100'
+                  : 'bg-slate-100 border-slate-200 text-slate-400 hover:text-slate-600',
+              ].join(' ')}
+            >
+              {sfxEnabled ? (
+                <Volume2 className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <VolumeX className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+
             {(onOpenAuth || onOpenAccount) && (
               <button
                 type="button"
@@ -484,7 +714,7 @@ export function WorkspaceShell({
                 aria-label={user ? t(lang, 'account.title') : t(lang, 'auth.signIn')}
                 title={user ? t(lang, 'account.title') : t(lang, 'auth.signIn')}
                 className={[
-                  'hidden lg:inline-flex items-center justify-center relative h-10 w-10 rounded-full border-2 transition-all cursor-pointer',
+                  'hidden lg:inline-flex items-center justify-center relative h-9 w-9 rounded-full border-2 transition-all cursor-pointer',
                   user
                     ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:border-emerald-400'
                     : 'bg-white border-slate-200 text-slate-600 hover:border-[#FF7A59] hover:text-[#EA580C]',
@@ -494,7 +724,7 @@ export function WorkspaceShell({
                   <img
                     src={user.avatarUrl}
                     alt=""
-                    className="h-9 w-9 rounded-full object-cover"
+                    className="h-8 w-8 rounded-full object-cover"
                   />
                 ) : user ? (
                   <span className="font-display font-extrabold text-sm">
@@ -527,19 +757,22 @@ export function WorkspaceShell({
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 lg:pl-60 pb-24 lg:pb-8">
-        <div className="px-4 sm:px-6 pt-5 sm:pt-6">
-          {children}
-        </div>
+      <main
+        className={[
+          'flex-1 pb-24 lg:pb-8 transition-[padding] duration-200 ease-out',
+          desktopPadLeft,
+        ].join(' ')}
+      >
+        <div className="px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-6">{children}</div>
       </main>
 
-      {/* Mobile Fixed 5-Tab Bottom Navigation Bar */}
+      {/* Mobile Fixed 5-Tab Bottom Navigation Bar (optimized thumb targets) */}
       <nav
         aria-label="Bottom navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t-2 border-slate-200/90 px-2 py-1.5"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/96 backdrop-blur-md border-t-2 border-slate-200/90 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       >
         <div className="grid grid-cols-5 gap-1 max-w-lg mx-auto">
-          {CORE_NAV_ITEMS.map(({ mode, labelKey, Icon }) => {
+          {MOBILE_BOTTOM_NAV_ITEMS.map(({ mode, labelKey, Icon }) => {
             const isActive = activeMode === mode;
             return (
               <button
@@ -551,14 +784,14 @@ export function WorkspaceShell({
                   onSelectMode(mode);
                 }}
                 className={[
-                  'flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 px-1 text-[11px] font-extrabold transition-colors cursor-pointer',
+                  'flex flex-col items-center justify-center gap-1 rounded-2xl min-h-[52px] py-1.5 px-1 text-[11px] font-extrabold transition-all cursor-pointer active:scale-95',
                   isActive
-                    ? 'bg-[#FF7A59]/12 text-[#EA580C]'
+                    ? 'bg-[#FF7A59]/14 text-[#EA580C] shadow-xs'
                     : 'text-slate-500 hover:text-slate-800',
                 ].join(' ')}
               >
                 <Icon className="w-5 h-5" aria-hidden={true} />
-                <span className="truncate max-w-full">{t(lang, labelKey)}</span>
+                <span className="truncate max-w-full leading-none">{t(lang, labelKey)}</span>
               </button>
             );
           })}
