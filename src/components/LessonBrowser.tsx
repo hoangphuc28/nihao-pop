@@ -135,12 +135,21 @@ export function LessonBrowser({
         </span>
       </button>
 
-      {/* Collapsible Body on Mobile, Always Open on Desktop */}
+      {/* Smoothly Collapsible Body on Mobile, Always Open on Desktop */}
+      <div
+        className={[
+          'grid transition-[grid-template-rows,opacity] duration-250 ease-out',
+          mobileOpen
+            ? 'grid-rows-[1fr] opacity-100'
+            : 'grid-rows-[0fr] opacity-0 lg:grid-rows-[1fr] lg:opacity-100',
+        ].join(' ')}
+      >
+      <div className="overflow-hidden">
       <div
         className={
           mobileOpen
             ? 'mt-3.5 pt-3.5 border-t border-slate-100 space-y-4 lg:mt-0 lg:pt-0 lg:border-t-0'
-            : 'hidden lg:block space-y-4'
+            : 'space-y-4'
         }
       >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -384,6 +393,8 @@ export function LessonBrowser({
           })}
         </div>
       )}
+      </div>
+      </div>
       </div>
     </div>
   );

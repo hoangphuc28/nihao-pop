@@ -675,10 +675,19 @@ export function WritingScreen({
         </button>
 
         <div
+          className={[
+            'grid transition-[grid-template-rows,opacity] duration-250 ease-out',
+            mobilePickerOpen
+              ? 'grid-rows-[1fr] opacity-100'
+              : 'grid-rows-[0fr] opacity-0 xl:grid-rows-[1fr] xl:opacity-100',
+          ].join(' ')}
+        >
+        <div className="overflow-hidden">
+        <div
           className={
             mobilePickerOpen
               ? 'mt-3 pt-3 border-t border-slate-100 flex flex-col gap-3 xl:mt-0 xl:pt-0 xl:border-t-0'
-              : 'hidden xl:flex flex-col gap-3'
+              : 'flex flex-col gap-3'
           }
         >
         <div className="flex items-center justify-between gap-2 px-0.5">
@@ -816,6 +825,8 @@ export function WritingScreen({
               {t(lang, 'dictionary.noResults')}
             </p>
           )}
+        </div>
+        </div>
         </div>
         </div>
       </Card25D>

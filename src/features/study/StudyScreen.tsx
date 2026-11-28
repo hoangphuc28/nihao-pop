@@ -736,10 +736,19 @@ export function StudyScreen({
           </button>
 
           <div
+            className={[
+              'grid transition-[grid-template-rows,opacity] duration-250 ease-out',
+              mobileWordListOpen
+                ? 'grid-rows-[1fr] opacity-100'
+                : 'grid-rows-[0fr] opacity-0 xl:grid-rows-[1fr] xl:opacity-100',
+            ].join(' ')}
+          >
+          <div className="overflow-hidden">
+          <div
             className={
               mobileWordListOpen
                 ? 'mt-3 pt-3 border-t border-slate-100 space-y-3 xl:mt-0 xl:pt-0 xl:border-t-0'
-                : 'hidden xl:block space-y-3'
+                : 'space-y-3'
             }
           >
           <div className="flex items-center justify-between gap-2">
@@ -863,6 +872,8 @@ export function StudyScreen({
               })}
             </div>
           )}
+          </div>
+          </div>
           </div>
         </Card25D>
       </aside>

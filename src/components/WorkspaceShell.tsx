@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   AudioLines,
   BellRing,
@@ -299,19 +300,30 @@ export function WorkspaceShell({
         </div>
       </aside>
 
-      {/* Mobile Slide-Out Navigation Drawer */}
-      {mobileMenuOpen && (
-        <div
-          className="lg:hidden fixed inset-0 z-50 flex"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Mobile navigation menu"
-        >
+      {/* Mobile Slide-Out Navigation Drawer (smooth spring slide + backdrop fade) */}
+      <AnimatePresence>
+        {mobileMenuOpen && (
           <div
-            className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <div className="relative z-10 w-[280px] max-w-[85vw] h-full bg-white border-r-2 border-slate-200 shadow-2xl flex flex-col justify-between p-4 overflow-y-auto">
+            className="lg:hidden fixed inset-0 z-50 flex"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation menu"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+              className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs"
+              onClick={() => setMobileMenuOpen(false)}
+            />
+            <motion.div
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 34, mass: 0.9 }}
+              className="relative z-10 w-[280px] max-w-[85vw] h-full bg-white border-r-2 border-slate-200 shadow-2xl flex flex-col justify-between p-4 overflow-y-auto will-change-transform"
+            >
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                 <BrandMark
@@ -450,9 +462,10 @@ export function WorkspaceShell({
                 </button>
               </div>
             </div>
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
 
       {/* Top Slim Bar */}
       <header
@@ -603,8 +616,15 @@ export function WorkspaceShell({
                     />
                   </button>
 
-                  {deckPickerOpen && (
-                    <div className="absolute right-0 lg:left-0 lg:right-auto mt-2 w-64 max-w-[calc(100vw-2rem)] max-h-72 overflow-y-auto rounded-2xl bg-white border-2 border-slate-200 shadow-lg p-1.5 z-40 space-y-1">
+                  <AnimatePresence>
+                    {deckPickerOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                        transition={{ duration: 0.16, ease: 'easeOut' }}
+                        className="absolute right-0 lg:left-0 lg:right-auto mt-2 w-64 max-w-[calc(100vw-2rem)] max-h-72 overflow-y-auto rounded-2xl bg-white border-2 border-slate-200 shadow-lg p-1.5 z-40 space-y-1 origin-top-right lg:origin-top-left"
+                      >
                       {activeCustomDeckTitle && onExitCustomDeck && (
                         <button
                           type="button"
@@ -646,8 +666,9 @@ export function WorkspaceShell({
                           </span>
                         </button>
                       ))}
-                    </div>
-                  )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               )}
             </div>

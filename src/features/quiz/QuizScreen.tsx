@@ -1036,10 +1036,19 @@ export function QuizScreen({
                     </button>
 
                     <div
+                      className={[
+                        'grid transition-[grid-template-rows,opacity] duration-250 ease-out',
+                        mobileWordListOpen
+                          ? 'grid-rows-[1fr] opacity-100'
+                          : 'grid-rows-[0fr] opacity-0 lg:grid-rows-[1fr] lg:opacity-100',
+                      ].join(' ')}
+                    >
+                    <div className="overflow-hidden">
+                    <div
                       className={
                         mobileWordListOpen
                           ? 'mt-3 pt-3 border-t border-slate-100 space-y-3.5 lg:mt-0 lg:pt-0 lg:border-t-0'
-                          : 'hidden lg:block space-y-3.5'
+                          : 'space-y-3.5'
                       }
                     >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1149,6 +1158,8 @@ export function QuizScreen({
                       );
                     })}
                   </div>
+                    </div>
+                    </div>
                     </div>
                 </Card25D>
               </aside>
@@ -1386,10 +1397,19 @@ export function QuizScreen({
                   </button>
 
                   <div
+                    className={[
+                      'grid transition-[grid-template-rows,opacity] duration-250 ease-out',
+                      mobileWordListOpen
+                        ? 'grid-rows-[1fr] opacity-100'
+                        : 'grid-rows-[0fr] opacity-0 lg:grid-rows-[1fr] lg:opacity-100',
+                    ].join(' ')}
+                  >
+                  <div className="overflow-hidden">
+                  <div
                     className={
                       mobileWordListOpen
                         ? 'mt-3 pt-3 border-t border-slate-100 space-y-3.5 lg:mt-0 lg:pt-0 lg:border-t-0'
-                        : 'hidden lg:block space-y-3.5'
+                        : 'space-y-3.5'
                     }
                   >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1492,6 +1512,8 @@ export function QuizScreen({
                         </div>
                       );
                     })}
+                  </div>
+                  </div>
                   </div>
                   </div>
                 </Card25D>
