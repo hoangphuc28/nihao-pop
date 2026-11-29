@@ -25,7 +25,9 @@ import {
   deckToVocabEntries,
   deleteCloudDeck,
   fetchDeckByShareCode,
+  generateUuid,
   getDeckFolders,
+  isValidUuid,
   listCloudDecks,
   loadLocalFolders,
   loadLocalTeacherDecks,
@@ -212,14 +214,42 @@ export function App(): React.JSX.Element {
           return merged;
         });
       }
-      if (cloudDecks.length > 0) {
-        setTeacherDecks((localDecks) => {
-          const byId = new Map(localDecks.map((d) => [d.id, d]));
-          for (const cd of cloudDecks) byId.set(cd.id, cd);
-          const merged = Array.from(byId.values());
-          saveLocalTeacherDecks(merged);
-          return merged;
-        });
+      const resolvedDisplayName = profileRes.data?.display_name || fallbackName;
+      const cloudIds = new Set(cloudDecks.map((d) => d.id));
+      const localDecksSnapshot = loadLocalTeacherDecks();
+      const byId = new Map<string, TeacherDeck>();
+      const decksToPush: TeacherDeck[] = [];
+
+      for (const cd of cloudDecks) {
+        byId.set(cd.id, cd);
+      }
+      for (const ld of localDecksSnapshot) {
+        // Only claim & push decks created locally (no ownerId) or already owned by this user
+        const belongsToUser = !ld.ownerId || ld.ownerId === rawUser.id;
+        const normalizedId = isValidUuid(ld.id) ? ld.id : generateUuid();
+        const normalizedDeck: TeacherDeck = belongsToUser
+          ? {
+              ...ld,
+              id: normalizedId,
+              ownerId: rawUser.id,
+              authorName: ld.authorName || resolvedDisplayName,
+            }
+          : ld;
+
+        if (belongsToUser && !byId.has(normalizedDeck.id)) {
+          byId.set(normalizedDeck.id, normalizedDeck);
+          if (!cloudIds.has(normalizedDeck.id)) {
+            decksToPush.push(normalizedDeck);
+          }
+        }
+      }
+
+      const mergedDecks = Array.from(byId.values());
+      saveLocalTeacherDecks(mergedDecks);
+      setTeacherDecks(mergedDecks);
+
+      if (decksToPush.length > 0) {
+        await Promise.all(decksToPush.map((d) => upsertCloudDeck(rawUser.id, d)));
       }
       setSyncing(false);
     };
@@ -380,14 +410,25 @@ export function App(): React.JSX.Element {
 
   const handleSaveTeacherDeck = useCallback(
     (deck: TeacherDeck) => {
+      const normalizedDeck: TeacherDeck = {
+        ...deck,
+        id: isValidUuid(deck.id) ? deck.id : generateUuid(),
+        ownerId: user?.id ?? deck.ownerId,
+        authorName: deck.authorName || user?.displayName,
+      };
       setTeacherDecks((prev) => {
-        const exists = prev.some((d) => d.id === deck.id);
-        const next = exists ? prev.map((d) => (d.id === deck.id ? deck : d)) : [deck, ...prev];
+        const exists = prev.some((d) => d.id === deck.id || d.id === normalizedDeck.id);
+        const next = exists
+          ? prev.map((d) =>
+              d.id === deck.id || d.id === normalizedDeck.id ? normalizedDeck : d,
+            )
+          : [normalizedDeck, ...prev];
         saveLocalTeacherDecks(next);
         return next;
       });
       if (user) {
-        void upsertCloudDeck(user.id, deck);
+        setSyncing(true);
+        void upsertCloudDeck(user.id, normalizedDeck).finally(() => setSyncing(false));
       }
     },
     [user],
@@ -493,11 +534,22 @@ export function App(): React.JSX.Element {
   const handleSyncNow = useCallback(() => {
     if (!user) return;
     setSyncing(true);
-    void pushCloudProgress(user.id, progress, {
-      displayName: user.displayName,
-      avatarUrl: user.avatarUrl,
-    }).finally(() => setSyncing(false));
-  }, [progress, user]);
+    const ownedLocalDecks = teacherDecks
+      .filter((d) => !d.ownerId || d.ownerId === user.id)
+      .map((d) => ({
+        ...d,
+        id: isValidUuid(d.id) ? d.id : generateUuid(),
+        ownerId: user.id,
+        authorName: d.authorName || user.displayName,
+      }));
+    void Promise.all([
+      pushCloudProgress(user.id, progress, {
+        displayName: user.displayName,
+        avatarUrl: user.avatarUrl,
+      }),
+      ...ownedLocalDecks.map((d) => upsertCloudDeck(user.id, d)),
+    ]).finally(() => setSyncing(false));
+  }, [progress, teacherDecks, user]);
 
   const handleSignOut = useCallback(() => {
     if (!supabase) return;

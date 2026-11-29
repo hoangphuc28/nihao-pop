@@ -100,6 +100,29 @@ export function extractTonesFromMarkedPinyin(pinyin: string): ToneNumber[] {
   return tones.length > 0 ? tones : [5];
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isValidUuid(value: string | undefined | null): boolean {
+  return typeof value === 'string' && UUID_REGEX.test(value);
+}
+
+export function generateUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+export function extractShareCode(rawInput: string): string {
+  const trimmed = rawInput.trim().toUpperCase();
+  const match = trimmed.match(/NP-[A-Z0-9]{6}/);
+  return match ? match[0] : trimmed;
+}
+
 export function generateShareCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let out = 'NP-';
@@ -121,7 +144,7 @@ export function createNewDeck(
       : [];
   const primaryFolder = folderList[0];
   return {
-    id: crypto.randomUUID ? crypto.randomUUID() : `deck-${Date.now()}`,
+    id: generateUuid(),
     title,
     description: options?.description ?? '',
     lessonNotes: '',
@@ -148,7 +171,7 @@ export function duplicateDeck(
 
   return {
     ...source,
-    id: crypto.randomUUID ? crypto.randomUUID() : `deck-${now}-${Math.random().toString(36).slice(2, 6)}`,
+    id: generateUuid(),
     title: nextTitle,
     folder: cleanTarget,
     folders: cleanTarget ? [cleanTarget] : [],
@@ -292,15 +315,19 @@ export async function listCloudDecks(userId: string): Promise<TeacherDeck[]> {
 
 export async function upsertCloudDeck(userId: string, deck: TeacherDeck): Promise<boolean> {
   if (!supabase) return false;
+  if (!isValidUuid(deck.id)) {
+    console.error('[NihaoPop] Skipping cloud deck sync: non-UUID deck.id', deck.id);
+    return false;
+  }
   const folderList = getDeckFolders(deck);
   const { error: deckErr } = await supabase.from('teacher_decks').upsert(
     {
       id: deck.id,
       owner_id: userId,
       author_name: deck.authorName ?? null,
-      title: deck.title,
-      description: deck.description,
-      lesson_notes: deck.lessonNotes,
+      title: deck.title || 'Untitled',
+      description: deck.description ?? '',
+      lesson_notes: deck.lessonNotes ?? '',
       folder: encodeFoldersColumn(folderList),
       share_code: deck.shareCode,
       is_published: Boolean(deck.isPublic),
@@ -308,24 +335,34 @@ export async function upsertCloudDeck(userId: string, deck: TeacherDeck): Promis
     },
     { onConflict: 'id' },
   );
-  if (deckErr) return false;
+  if (deckErr) {
+    console.error('[NihaoPop] Failed to upsert teacher_decks:', deckErr);
+    return false;
+  }
 
-  await supabase.from('teacher_deck_items').delete().eq('deck_id', deck.id);
+  const { error: delErr } = await supabase.from('teacher_deck_items').delete().eq('deck_id', deck.id);
+  if (delErr) {
+    console.error('[NihaoPop] Failed to clear old teacher_deck_items:', delErr);
+  }
   if (deck.items.length > 0) {
     const rows = deck.items.map((item, idx) => ({
       deck_id: deck.id,
       position: idx,
-      hanzi: item.hanzi,
-      pinyin: item.pinyin,
-      tones: item.tones,
-      meaning_vi: item.meaningVi,
-      meaning_en: item.meaningEn,
+      hanzi: item.hanzi || '',
+      pinyin: item.pinyin || '',
+      tones: Array.isArray(item.tones) && item.tones.length > 0 ? item.tones : [5],
+      meaning_vi: item.meaningVi ?? '',
+      meaning_en: item.meaningEn ?? item.meaningVi ?? '',
       han_viet: item.hanViet ?? null,
       example_zh: item.exampleZh ?? null,
       example_vi: item.exampleVi ?? null,
       note: item.note ?? null,
     }));
-    await supabase.from('teacher_deck_items').insert(rows);
+    const { error: itemsErr } = await supabase.from('teacher_deck_items').insert(rows);
+    if (itemsErr) {
+      console.error('[NihaoPop] Failed to insert teacher_deck_items:', itemsErr);
+      return false;
+    }
   }
   return true;
 }
@@ -390,7 +427,7 @@ export async function listPublicCommunityDecks(): Promise<TeacherDeck[]> {
 }
 
 export async function fetchDeckByShareCode(shareCode: string): Promise<TeacherDeck | null> {
-  const normalized = shareCode.trim().toUpperCase();
+  const normalized = extractShareCode(shareCode);
   const localMatch = loadLocalTeacherDecks().find(
     (d) => d.shareCode.toUpperCase() === normalized,
   );
